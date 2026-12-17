@@ -1,0 +1,34 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.idea/
+*.iml
+.vscode/
+
+# Word / Office temp files
+~$*.docx
+~$*.doc
+~$*.xlsx
+~$*.pptx
+
+# Java / Spring Boot / Maven / Gradle
+target/
+build/
+.gradle/
+*.jar
+*.war
+*.class
+
+# Node / Vue / Vite
+node_modules/
+dist/
+.vite/
+*.local
+.env.local
+.env.*.local
+
+# Logs
+*.log
+logs/
