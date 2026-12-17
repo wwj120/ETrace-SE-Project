@@ -71,8 +71,12 @@ public class CollectApp {
         if (!order.hasHighRiskItem()) {
             throw new DomainException(ErrorCode.ILLEGAL_TRANSITION, "该订单不含高风险品类，无需风险确认", orderId);
         }
-        if (order.getStatus().isTerminal()) {
-            throw new DomainException(ErrorCode.ILLEGAL_TRANSITION, "终态订单不可执行风险确认", orderId);
+        if (order.getStatus() != OrderStatus.Scheduled && order.getStatus() != OrderStatus.Assigned) {
+            throw new DomainException(ErrorCode.ILLEGAL_TRANSITION, "仅待派单(Scheduled)或已派单(Assigned)订单可执行风险确认", orderId);
+        }
+        Objects.requireNonNull(method, "method must not be null");
+        if (textVersion == null || textVersion.isBlank()) {
+            throw new DomainException(ErrorCode.ILLEGAL_TRANSITION, "风险确认文本版本号不能为空", orderId);
         }
 
         Instant now = Instant.now();
@@ -116,6 +120,9 @@ public class CollectApp {
         Order order = loadOrder(orderId);
         if (!order.isAssignedToCollector(collectorId)) {
             throw new DomainException(ErrorCode.FORBIDDEN, "仅被指派的回收员可执行揽收", orderId);
+        }
+        if (order.getStatus() != OrderStatus.Assigned) {
+            throw new DomainException(ErrorCode.ILLEGAL_TRANSITION, "仅已派单(Assigned)订单可执行揽收", orderId);
         }
         if (order.getResidentConfirmedAt() == null) {
             throw new DomainException(ErrorCode.NEED_RESIDENT_CONFIRM, "请先请居民完成现场交接确认", orderId);

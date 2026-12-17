@@ -47,6 +47,7 @@ public class OrderFSM {
             new TransitionRule(OrderStatus.Outbound, OrderStatus.ReceivedByRecycler, Set.of(Role.RECYCLER), EventType.RECEIVED_BY_RECYCLER),
             new TransitionRule(OrderStatus.Outbound, OrderStatus.Exception, Set.of(Role.ADMIN), EventType.EXCEPTION),
 
+            // 居民或管理员触发 POST /api/orders/{id}/certificate 时，由应用层以 Actor.system() 或 ADMIN 身份生成凭证
             new TransitionRule(OrderStatus.ReceivedByRecycler, OrderStatus.Certified, Set.of(Role.ADMIN, Role.SYSTEM), EventType.CERTIFIED),
 
             new TransitionRule(OrderStatus.Exception, OrderStatus.Assigned, Set.of(Role.ADMIN), EventType.EXCEPTION_RESOLVED),
