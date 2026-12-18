@@ -1,0 +1,149 @@
+@startuml
+skinparam dpi 200
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName "Microsoft YaHei"
+skinparam defaultFontSize 12
+skinparam arrowColor #3F5552
+skinparam lineColor #7D9892
+skinparam entity {
+  BackgroundColor #FBFDFC
+  BorderColor #67A79E
+  FontColor #17342F
+  HeaderBackgroundColor #EAF6F3
+}
+
+title ETrace 逻辑 ER 图（10 个实体，依据 03 §7.1 / B 设计）
+
+hide circle
+hide methods
+
+entity "系统用户 SYS_USER" as SYS_USER {
+  * id : BIGINT <<PK>>
+  --
+  username : VARCHAR(64) <<UK>>
+  password_hash : VARCHAR(255)
+  role : VARCHAR(20)
+  display_name : VARCHAR(64)
+  phone : VARCHAR(20)
+}
+
+entity "服务区 SERVICE_ZONE" as SERVICE_ZONE {
+  * id : BIGINT <<PK>>
+  --
+  code : VARCHAR(32) <<UK>>
+  name : VARCHAR(64)
+  enabled : BOOLEAN
+}
+
+entity "品类 CATEGORY" as CATEGORY {
+  * id : BIGINT <<PK>>
+  --
+  code : VARCHAR(32) <<UK>>
+  name : VARCHAR(64)
+  risk_level : ENUM
+  enabled : BOOLEAN
+}
+
+entity "时段容量 TIME_SLOT_CAPACITY" as SLOT_CAPACITY {
+  * id : BIGINT <<PK>>
+  --
+  zone_id : BIGINT <<FK>>
+  slot_date : DATE
+  slot_code : VARCHAR(32)
+  start_time : TIME
+  end_time : TIME
+  capacity : INT
+  version : INT
+}
+
+entity "回收订单 PICKUP_ORDER" as PICKUP_ORDER {
+  * id : BIGINT <<PK>>
+  --
+  order_no : VARCHAR(32) <<UK>>
+  resident_id : BIGINT <<FK>>
+  zone_id : BIGINT <<FK>>
+  slot_date : DATE
+  slot_code : VARCHAR(32)
+  address_text : VARCHAR(200)
+  phone : VARCHAR(20)
+  status : VARCHAR(32)
+  batch_no : VARCHAR(40)
+  reject_reason_code : VARCHAR(32)
+  resident_confirmed_at : DATETIME
+  created_at : DATETIME
+}
+
+entity "订单明细 ORDER_ITEM" as ORDER_ITEM {
+  * id : BIGINT <<PK>>
+  --
+  order_id : BIGINT <<FK>>
+  category_id : BIGINT <<FK>>
+  quantity : INT
+}
+
+entity "派单 ASSIGNMENT" as ASSIGNMENT {
+  * id : BIGINT <<PK>>
+  --
+  order_id : BIGINT <<FK>>
+  collector_id : BIGINT <<FK>>
+  active : BOOLEAN
+  assigned_at : DATETIME
+}
+
+entity "风险确认 RISK_ACKNOWLEDGEMENT" as RISK_ACK {
+  * id : BIGINT <<PK>>
+  --
+  order_id : BIGINT <<FK>>
+  method : ENUM
+  text_version : VARCHAR(16)
+  acknowledged_by : BIGINT <<FK>>
+  acknowledged_at : DATETIME
+}
+
+entity "监管链事件 CUSTODY_EVENT" as CUSTODY_EVENT {
+  * id : BIGINT <<PK>>
+  --
+  order_id : BIGINT <<FK>>
+  event_type : VARCHAR(40)
+  from_status : VARCHAR(32)
+  to_status : VARCHAR(32)
+  actor_id : BIGINT <<FK>>
+  evidence_ref : VARCHAR(255)
+  note : VARCHAR(255)
+  created_at : DATETIME
+}
+
+entity "回收凭证 CERTIFICATE" as CERTIFICATE {
+  * id : BIGINT <<PK>>
+  --
+  order_id : BIGINT <<FK>> <<UK>>
+  cert_no : VARCHAR(64) <<UK>>
+  content_html : TEXT
+  issued_at : DATETIME
+}
+
+SYS_USER ||--o{ PICKUP_ORDER : "居民下单 1:N"
+SYS_USER ||--o{ ASSIGNMENT : "回收员 1:N"
+SYS_USER ||--o{ RISK_ACK : "确认人 1:N"
+SYS_USER ||--o{ CUSTODY_EVENT : "操作人 1:N"
+SERVICE_ZONE ||--o{ SLOT_CAPACITY : "定义 1:N"
+SERVICE_ZONE ||--o{ PICKUP_ORDER : "订单归属 1:N"
+PICKUP_ORDER ||--|{ ORDER_ITEM : "包含 1:N"
+CATEGORY ||--o{ ORDER_ITEM : "分类 1:N"
+PICKUP_ORDER ||--o| ASSIGNMENT : "指派 0..1"
+PICKUP_ORDER ||--o| RISK_ACK : "确认 0..1"
+PICKUP_ORDER ||--|{ CUSTODY_EVENT : "记录 1:N"
+PICKUP_ORDER ||--o| CERTIFICATE : "出具 0..1"
+
+note bottom of CUSTODY_EVENT
+  custody_event 只允许 INSERT；
+  系统不提供 UPDATE / DELETE 业务接口（BR-05、INV-4）。
+end note
+
+note bottom of RISK_ACK
+  order_id 唯一，V1 一单一条；
+  method ∈ {SELF_WIPE_DECLARED, STATION_WIPE_REQUESTED}。
+end note
+
+@enduml

@@ -1,0 +1,72 @@
+@startuml
+skinparam dpi 200
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName "Microsoft YaHei"
+skinparam defaultFontSize 13
+skinparam arrowColor #3F5552
+skinparam lineColor #6F8984
+skinparam state {
+  BackgroundColor #F4FAF8
+  BorderColor #67A79E
+  FontColor #17342F
+  ArrowColor #3F5552
+}
+
+title ETrace 订单状态图（V1.2，含 Exception 出口）
+
+hide empty description
+
+state "Scheduled" as Scheduled
+state "Assigned" as Assigned
+state "Collected" as Collected
+state "AtStation" as AtStation
+state "Outbound" as Outbound
+state "ReceivedByRecycler" as ReceivedByRecycler
+state "Certified" as Certified
+state "Cancelled" as Cancelled
+state "Rejected" as Rejected
+state "Exception" as Exception
+
+[*] --> Scheduled : 建单成功\nORDER_SCHEDULED
+
+Scheduled --> Assigned : ADMIN 派单\nORDER_ASSIGNED
+Scheduled --> Cancelled : 居民取消\nCANCELLED
+Scheduled --> Exception : ADMIN 挂起\nEXCEPTION
+
+Assigned --> Collected : 揽收成功\nCOLLECTED
+Assigned --> Rejected : 回收员拒收\nREJECTED
+Assigned --> Exception : ADMIN 挂起\nEXCEPTION
+
+Collected --> AtStation : 站点入库\nAT_STATION
+Collected --> Exception : ADMIN 挂起\nEXCEPTION
+
+AtStation --> Outbound : 填写 batchNo 出站\nOUTBOUND
+AtStation --> Exception : ADMIN 挂起\nEXCEPTION
+
+Outbound --> ReceivedByRecycler : 处置方接收\nRECEIVED_BY_RECYCLER
+Outbound --> Exception : ADMIN 挂起\nEXCEPTION
+
+ReceivedByRecycler --> Certified : 出具凭证\nCERTIFIED
+
+Exception --> Assigned : ADMIN 恢复\nEXCEPTION_RESOLVED
+Exception --> Cancelled : ADMIN 终止\nCANCELLED
+
+Cancelled --> [*]
+Rejected --> [*]
+Certified --> [*]
+
+note right of Exception
+  Exception 非终态
+  仅 ADMIN 可恢复或终止；
+  终止时释放时段容量
+end note
+
+note bottom of Assigned
+  Assigned → Collected 前置：
+  ① 执行人为指派回收员；
+  ② residentConfirmedAt ≠ null；
+  ③ OrderFSM 内部调用 RiskGate 校验高风险 Ack
+end note
+
+@enduml

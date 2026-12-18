@@ -1,0 +1,26 @@
+{
+  "name": "etrace-prototype",
+  "private": true,
+  "version": "1.0.0",
+  "description": "ETrace 教学演示原型：Vue 3 前端 + 契约一致的演示后端",
+  "workspaces": [
+    "frontend",
+    "mock-server"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n API,WEB -c green,cyan \"npm run dev:api\" \"npm run dev:web\"",
+    "dev:api": "npm --workspace mock-server run dev",
+    "dev:web": "npm --workspace frontend run dev",
+    "build": "npm --workspace frontend run build",
+    "start": "npm --workspace mock-server run start",
+    "demo": "npm run build && npm run start",
+    "capture": "node scripts/capture-screenshots.mjs",
+    "diagrams": "node scripts/build-diagrams.mjs",
+    "verify": "npm --workspace frontend run typecheck && npm --workspace frontend run build"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "mermaid": "^11.4.1",
+    "playwright-core": "^1.50.0"
+  }
+}
