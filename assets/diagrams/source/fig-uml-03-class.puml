@@ -1,0 +1,102 @@
+@startuml
+skinparam dpi 200
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName "Microsoft YaHei"
+skinparam defaultFontSize 13
+skinparam classAttributeIconSize 0
+skinparam arrowColor #3F5552
+skinparam lineColor #6F8984
+skinparam class {
+  BackgroundColor #F7FBFA
+  BorderColor #67A79E
+  FontColor #17342F
+  ArrowColor #3F5552
+  HeaderBackgroundColor #EAF6F3
+}
+
+title ETrace 核心领域类图（V1.2，门禁调用链已收口）
+
+class PickupOrder {
+  +OrderId id
+  +OrderStatus status
+  +ZoneId zoneId
+  +LocalDate slotDate
+  +String slotCode
+  +String addressText
+  +String phone
+  +Instant residentConfirmedAt
+}
+
+class OrderItem {
+  +CategoryId categoryId
+  +int quantity
+}
+
+class Category {
+  +String code
+  +String name
+  +RiskLevel riskLevel
+}
+
+class RiskAcknowledgement {
+  +AckMethod method
+  +String textVersion
+  +UserId acknowledgedBy
+  +Instant acknowledgedAt
+}
+
+class CustodyEvent {
+  +EventType eventType
+  +OrderStatus fromStatus
+  +OrderStatus toStatus
+  +UserId actorId
+  +Instant createdAt
+  +String note
+}
+
+class OrderFSM {
+  +transition(order, toStatus, actor, ctx) : CustodyEventDraft
+}
+
+class RiskGate {
+  +assertRiskAcked(order) : void
+}
+
+class CollectApp {
+  +confirmHandover(orderId, userId) : void
+  +collect(orderId, collectorId) : PickupOrder
+}
+
+interface CustodyLedger {
+  +append(draft : CustodyEventDraft) : void
+  +listByOrder(orderId) : List<CustodyEvent>
+}
+
+class SlotPolicy {
+  +reserve(zone, date, slot) : void
+}
+
+PickupOrder "1" *-- "1..*" OrderItem : 包含
+OrderItem --> Category : 分类
+PickupOrder "1" o-- "0..1" RiskAcknowledgement : 风险确认
+PickupOrder "1" *-- "1..*" CustodyEvent : 只追加事件
+CollectApp --> OrderFSM : transition(...)
+CollectApp --> CustodyLedger : append(draft)
+OrderFSM --> RiskGate : Assigned→Collected\n迁移前置统一调用
+SlotPolicy ..> PickupOrder : 建单校验
+
+note bottom of CollectApp
+  职责边界（ADR-03 / INV-5）：
+  CollectApp 只编排 residentConfirmedAt 检查与事务；
+  RiskGate 仅校验 RiskAcknowledgement，由 OrderFSM 统一调用。
+  CollectApp 不再直接依赖 RiskGate。
+end note
+
+note right of CustodyLedger
+  <<interface>>
+  仅 append / listByOrder；
+  不暴露 update / delete
+end note
+
+@enduml

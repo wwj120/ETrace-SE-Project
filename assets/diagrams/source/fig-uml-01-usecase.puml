@@ -1,0 +1,71 @@
+@startuml
+skinparam dpi 300
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName "Microsoft YaHei"
+skinparam defaultFontSize 13
+skinparam arrowColor #3F5552
+skinparam lineColor #6F8984
+skinparam packageStyle rectangle
+skinparam rectangle {
+  BackgroundColor #FBFDFC
+  BorderColor #7EAAA2
+  FontColor #17342F
+}
+skinparam usecase {
+  BackgroundColor #F4FAF8
+  BorderColor #67A79E
+  FontColor #17342F
+  ArrowColor #3F5552
+}
+skinparam actor {
+  BackgroundColor #FFFFFF
+  BorderColor #3F5552
+  FontColor #17342F
+}
+
+title ETrace 系统用例图（V1.2 需求基线）\n5 类执行者与 UC02–UC11；UC01 登录认证为公共前置
+
+left to right direction
+
+actor "居民" as Resident
+actor "回收员" as Collector
+actor "站点仓管" as Station
+actor "处置方\n（Mock）" as Recycler
+actor "管理员" as Admin
+
+rectangle "ETrace 电废上门回收与全链路溯源系统" {
+  usecase "UC02 创建回收预约单" as UC02
+  usecase "UC03 取消预约" as UC03
+  usecase "UC04 查看订单与监管链" as UC04
+  usecase "UC05 派单 / 接单" as UC05
+  usecase "UC06 上门核验与揽收" as UC06
+  usecase "UC07 高风险设备风险确认" as UC07
+  usecase "UC08 站点入库与出站" as UC08
+  usecase "UC09 处置方接收确认" as UC09
+  usecase "UC10 导出回收凭证" as UC10
+  usecase "UC11 拒收或异常处置" as UC11
+
+  UC06 ..> UC07 : <<include>>\n（订单含 HIGH 明细）
+  UC10 ..> UC04 : <<include>>\n（读取监管链数据）
+}
+
+Resident --> UC02
+Resident --> UC03
+Resident --> UC04
+Resident --> UC07
+Resident --> UC10
+
+Collector --> UC05
+Collector --> UC06
+Collector --> UC11
+
+Station --> UC08
+Recycler --> UC09
+
+Admin --> UC04
+Admin --> UC05
+Admin --> UC10
+Admin --> UC11
+
+@enduml

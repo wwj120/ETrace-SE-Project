@@ -1,0 +1,67 @@
+@startuml
+skinparam dpi 200
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName "Microsoft YaHei"
+skinparam defaultFontSize 13
+skinparam arrowColor #3F5552
+skinparam lineColor #7D9892
+skinparam componentStyle uml2
+skinparam component {
+  BackgroundColor #F6FBFA
+  BorderColor #67A79E
+  FontColor #17342F
+}
+skinparam node {
+  BackgroundColor #FFFFFF
+  BorderColor #6F928C
+  FontColor #17342F
+}
+skinparam database {
+  BackgroundColor #F7FBFA
+  BorderColor #67A79E
+  FontColor #17342F
+}
+skinparam artifact {
+  BackgroundColor #FFFFFF
+  BorderColor #9EB9B4
+  FontColor #17342F
+}
+skinparam note {
+  BackgroundColor #FFFAF2
+  BorderColor #D8B98B
+  FontColor #6F4C20
+}
+
+title ETrace 系统部署视图（分层单体 + 关系数据库 + 凭证文件）
+
+left to right direction
+
+node "客户端" as ClientNode {
+  component "浏览器\nChrome / Edge" as Browser
+}
+
+node "ETrace 单体应用（端口 8080）" as Server {
+  artifact "Vue 3 构建产物\n静态前端 dist/" as Web
+  component "Spring Boot 分层单体\nInterface → Application\n→ Domain ← Infrastructure" as App
+}
+
+database "MySQL 8.0\n10 张业务表" as DB
+
+node "凭证文件存储" as CertStoreNode {
+  artifact "certificate.content_uri\nHTML 凭证文件" as CertStore
+}
+
+Browser --> Web : HTTP\n静态资源
+Browser --> App : REST /api JSON\nAxios + Token
+App --> DB : JDBC
+App --> CertStore : 写入 / 读取 HTML
+
+note right of Server
+  ADR-01：静态前端 + REST API + Domain
+  部署在同一单体进程，不拆微服务；
+  ADR-05：占槽事务 + 悲观锁 / 乐观版本；
+  CustodyEvent 与状态迁移同事务。
+end note
+
+@enduml

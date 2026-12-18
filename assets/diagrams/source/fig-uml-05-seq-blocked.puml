@@ -1,0 +1,59 @@
+@startuml
+skinparam dpi 200
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName "Microsoft YaHei"
+skinparam defaultFontSize 13
+skinparam sequenceArrowColor #3F5552
+skinparam sequenceActorBorderColor #4F6F69
+skinparam sequenceLifeLineBorderColor #A8C2BD
+skinparam sequenceParticipantBorderColor #67A79E
+skinparam sequenceParticipantBackgroundColor #F4FAF8
+skinparam sequenceGroupBorderColor #9CBDB7
+skinparam sequenceGroupBackgroundColor #FBFDFC
+skinparam actor {
+  BackgroundColor #FFFFFF
+  BorderColor #4F6F69
+}
+
+title 高风险门禁阻断时序图（409 RISK_GATE_BLOCKED）
+
+autonumber
+
+actor "回收员" as Collector
+participant "CollectApp" as API
+participant "OrderFSM" as FSM
+participant "RiskGate" as RG
+database "DB" as DB
+
+Collector -> API : collect(orderId)
+API -> DB : begin Transaction
+API -> API : 校验状态 = Assigned\n且 actor = 指派回收员
+
+alt residentConfirmedAt == null
+  API -> DB : rollback
+  API --> Collector : 409 NEED_RESIDENT_CONFIRM
+  note over Collector, API : 未完成居民交接确认，不进入门禁校验
+else 已确认现场交接
+  API -> FSM : transition(order, Collected, actor)
+  FSM -> RG : assertRiskAcked(order)
+  RG -> DB : exists RiskAcknowledgement(orderId)
+  DB --> RG : false
+  RG --> FSM : throw RISK_GATE_BLOCKED
+  FSM --> API : 领域异常（RISK_GATE_BLOCKED）
+  API -> DB : rollback
+  API --> Collector : 409 RISK_GATE_BLOCKED
+  note over DB
+    事务回滚：
+    status 保持 Assigned；
+    不写 COLLECTED 事件。
+  end note
+end
+
+note over FSM, RG
+  RiskGate 仅校验高风险 Ack；
+  居民交接确认由 CollectApp 先检查（INV-5）。
+  前端不隐藏/不禁用“揽收完成”按钮，最终由后端领域层拦截。
+end note
+
+@enduml

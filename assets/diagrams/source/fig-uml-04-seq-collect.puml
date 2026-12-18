@@ -1,0 +1,63 @@
+@startuml
+skinparam dpi 200
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName "Microsoft YaHei"
+skinparam defaultFontSize 13
+skinparam sequenceArrowColor #3F5552
+skinparam sequenceActorBorderColor #4F6F69
+skinparam sequenceLifeLineBorderColor #A8C2BD
+skinparam sequenceParticipantBorderColor #67A79E
+skinparam sequenceParticipantBackgroundColor #F4FAF8
+skinparam sequenceGroupBorderColor #9CBDB7
+skinparam sequenceGroupBackgroundColor #FBFDFC
+skinparam actor {
+  BackgroundColor #FFFFFF
+  BorderColor #4F6F69
+}
+
+title 高风险揽收成功时序图（含居民交接确认）
+
+autonumber
+
+actor "居民" as Resident
+actor "回收员" as Collector
+participant "CollectApp" as API
+participant "OrderFSM" as FSM
+participant "RiskGate" as RG
+participant "CustodyLedger" as Ledger
+database "DB" as DB
+
+note over Resident, Collector
+  前置：订单状态 = Assigned；
+  含 HIGH 明细的订单已由居民完成 UC07 风险知情确认。
+end note
+
+Resident -> API : confirmHandover(orderId)
+API -> DB : 写入 residentConfirmedAt = now()
+DB --> API : OK
+API --> Resident : 200 OK
+
+Collector -> API : collect(orderId)
+API -> DB : begin Transaction
+API -> API : 校验状态 = Assigned\n且 actor = 指派回收员
+API -> DB : 检查 residentConfirmedAt ≠ null
+API -> FSM : transition(order, Collected, actor)
+FSM -> RG : assertRiskAcked(order)
+RG -> DB : exists RiskAcknowledgement(orderId)
+DB --> RG : true
+RG --> FSM : OK
+FSM --> API : CustodyEventDraft(COLLECTED)
+API -> Ledger : append(draft)
+Ledger -> DB : INSERT custody_event
+API -> DB : UPDATE order.status = Collected\n同一事务提交事件
+DB --> API : commit
+API --> Collector : 200 OK（状态 Collected）
+
+note over API, FSM
+  调用链严格为 CollectApp → OrderFSM → RiskGate；
+  RiskGate 在 FSM 的 Collected 迁移前置钩子内统一触发，
+  任何调用 FSM 的路径都不能绕过门禁。
+end note
+
+@enduml
