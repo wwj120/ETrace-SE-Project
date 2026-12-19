@@ -16,7 +16,6 @@ import com.etrace.domain.port.OrderRepository;
 import com.etrace.domain.port.RiskAcknowledgementRepository;
 import com.etrace.domain.port.SlotCapacityPort;
 import com.etrace.domain.service.OrderFSM;
-import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
@@ -26,7 +25,6 @@ import java.util.Objects;
  * 履约、风险门禁与异常处理应用服务（成员 A 核心负责）。
  * 负责事务边界、操作人归属校验、交接前置检查以及监管链只追加写入。
  */
-@Service
 public class CollectApp {
 
     public enum ResolveAction {

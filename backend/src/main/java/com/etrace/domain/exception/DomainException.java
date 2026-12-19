@@ -9,6 +9,14 @@ public class DomainException extends RuntimeException {
     private final ErrorCode code;
     private final String orderId;
 
+    public DomainException(String code) {
+        this(code, code);
+    }
+
+    public DomainException(String code, String message) {
+        this(ErrorCode.valueOf(code), message);
+    }
+
     public DomainException(ErrorCode code, String message) {
         this(code, message, null);
     }
