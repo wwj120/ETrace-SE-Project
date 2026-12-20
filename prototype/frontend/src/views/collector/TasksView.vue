@@ -43,7 +43,7 @@ async function loadTasks() {
   try {
     orders.value = await orderApi.list({ status: 'Assigned' })
   } catch {
-    orders.value = []
+    // 保留上次加载的任务，错误横幅提示本次刷新失败。
   } finally {
     loading.value = false
   }
@@ -56,7 +56,6 @@ async function collect(order: Order) {
     orders.value = orders.value.filter((item) => item.id !== order.id)
     successResult.value = updated
     successKind.value = 'collect'
-    ElMessage.success(`订单 ${order.orderNo} 已揽收，状态进入 Collected`)
   } catch {
     // 统一错误横幅已由 Axios 拦截器展示；订单保持 Assigned
   } finally {
@@ -88,7 +87,6 @@ async function submitReject() {
     successResult.value = updated
     successKind.value = 'reject'
     rejectDialogVisible.value = false
-    ElMessage.success('订单已拒收，状态进入 Rejected')
   } catch {
     // 统一错误横幅已由 Axios 拦截器展示
   } finally {
@@ -111,14 +109,10 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="page-container fade-up">
+  <div class="page-container">
     <div class="page-heading compact">
       <div>
-        <span class="eyebrow">Collector · Today</span>
         <h1 class="page-title">今日任务核验</h1>
-        <p class="page-subtitle">
-          现场核验居民交接确认与高风险知情确认。<b>揽收完成按钮始终可点击</b>，由后端 OrderFSM + RiskGate 做最终校验。
-        </p>
       </div>
       <div class="heading-actions">
         <el-button class="btn-soft" @click="loadTasks">
@@ -128,54 +122,34 @@ onMounted(() => {
       </div>
     </div>
 
-    <div v-if="successResult" class="success-panel" :class="successKind">
+    <div v-if="successResult" class="success-panel" :class="successKind" role="status">
       <div class="success-icon">
         <el-icon><CircleCheckFilled v-if="successKind === 'collect'" /><CircleCloseFilled v-else /></el-icon>
       </div>
       <div class="success-copy">
         <strong>{{ successKind === 'collect' ? '揽收成功' : '已拒收订单' }}</strong>
-        <p>
-          订单 <b class="mono">{{ successResult.orderNo }}</b>
-          {{
-            successKind === 'collect'
-              ? '状态已迁移至 Collected，并追加 COLLECTED 事件。'
-              : '状态已迁移至 Rejected，并追加 REJECTED 事件。'
-          }}
-        </p>
+        <p>订单 <b class="mono">{{ successResult.orderNo }}</b></p>
       </div>
       <StatusChip :status="successResult.status" />
     </div>
 
-    <div class="task-stats">
-      <div class="task-stat">
-        <span class="task-stat-icon blue"><el-icon><Tickets /></el-icon></span>
-        <div><small>待揽收任务</small><strong>{{ orders.length }}</strong></div>
-      </div>
-      <div class="task-stat">
-        <span class="task-stat-icon amber"><el-icon><Timer /></el-icon></span>
-        <div><small>等待居民交接确认</small><strong>{{ stats.unconfirmed }}</strong></div>
-      </div>
-      <div class="task-stat">
-        <span class="task-stat-icon red"><el-icon><WarningFilled /></el-icon></span>
-        <div><small>高风险待确认</small><strong>{{ stats.highPending }}</strong></div>
-      </div>
-      <div class="task-stat">
-        <span class="task-stat-icon green"><el-icon><CircleCheckFilled /></el-icon></span>
-        <div><small>门禁条件已满足</small><strong>{{ stats.ready }}</strong></div>
-      </div>
-    </div>
+    <dl class="status-summary" aria-label="任务进度">
+      <div><dt>待揽收</dt><dd>{{ orders.length }}</dd></div>
+      <div><dt>待交接确认</dt><dd>{{ stats.unconfirmed }}</dd></div>
+      <div><dt>高风险待确认</dt><dd>{{ stats.highPending }}</dd></div>
+      <div><dt>可以揽收</dt><dd>{{ stats.ready }}</dd></div>
+    </dl>
 
     <div v-loading="loading" class="task-area">
       <div v-if="orders.length === 0 && !loading" class="surface empty-state">
         <span class="empty-icon"><el-icon><Van /></el-icon></span>
         <h3>暂无待揽收任务</h3>
-        <p>当管理员派单到当前回收员账号后，Assigned 订单会出现在这里。</p>
+        <p>收到派单后，任务会出现在这里。</p>
       </div>
 
       <article v-for="order in orders" :key="order.id" class="surface task-card">
         <div class="task-card-head">
           <div class="task-identity">
-            <span class="task-index">TASK</span>
             <button type="button" class="task-order-no mono" @click="router.push({ name: 'order-detail', params: { id: order.id } })">
               {{ order.orderNo }}
             </button>
@@ -221,7 +195,6 @@ onMounted(() => {
                 <small>居民交接确认</small>
                 <strong>{{ order.residentConfirmedAt ? '已确认' : '未确认' }}</strong>
               </span>
-              <span class="verify-state">{{ order.residentConfirmedAt ? 'OK' : 'WAIT' }}</span>
             </div>
             <div
               class="verify-tile"
@@ -234,16 +207,13 @@ onMounted(() => {
                 <small>高风险确认</small>
                 <strong>{{ gateText(order) }}</strong>
               </span>
-              <span class="verify-state">
-                {{ !isHigh(order) ? 'LOW' : order.riskAck ? 'OK' : 'GATE' }}
-              </span>
             </div>
             <div class="verify-note">
               <el-icon><InfoFilled /></el-icon>
               <span>
                 {{ isHigh(order) && !order.riskAck
-                  ? '后端 RiskGate 将在揽收迁移前校验；前端不会禁用按钮。'
-                  : '条件满足后，后端仍会按 OrderFSM 迁移表再次校验。' }}
+                  ? '请提醒居民完成高风险确认，再提交揽收。'
+                  : '请在完成现场核验后提交揽收。' }}
               </span>
             </div>
           </div>
@@ -315,19 +285,15 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.page-heading .page-subtitle b {
-  color: #516f69;
-}
-
 .success-panel {
   display: flex;
   align-items: center;
   gap: 13px;
   margin-bottom: 16px;
   padding: 14px 16px;
-  border: 1px solid #bfe6d8;
+  border: 1px solid var(--et-success-line);
   border-radius: 14px;
-  background: linear-gradient(135deg, #f7fffc, #eefbf7);
+  background: var(--et-success-soft);
 }
 
 .success-panel.reject {
@@ -341,8 +307,8 @@ onMounted(() => {
   height: 38px;
   place-items: center;
   border-radius: 11px;
-  background: #d5f2e7;
-  color: #19865f;
+  background: var(--et-success-tint);
+  color: var(--et-success);
   font-size: 20px;
 }
 
@@ -358,7 +324,7 @@ onMounted(() => {
 .success-copy strong {
   display: block;
   margin-bottom: 2px;
-  color: #145a47;
+  color: var(--et-success);
   font-size: 13px;
 }
 
@@ -368,75 +334,12 @@ onMounted(() => {
 
 .success-copy p {
   margin: 0;
-  color: #708d86;
+  color: var(--et-muted);
   font-size: 11px;
 }
 
 .success-copy p b {
-  color: #365f56;
-}
-
-.task-stats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 13px;
-  margin-bottom: 16px;
-}
-
-.task-stat {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  padding: 13px 15px;
-  border: 1px solid rgba(220, 232, 229, 0.8);
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.75);
-}
-
-.task-stat-icon {
-  display: grid;
-  width: 33px;
-  height: 33px;
-  place-items: center;
-  border-radius: 10px;
-  font-size: 16px;
-}
-
-.task-stat-icon.blue {
-  background: #eaf3ff;
-  color: #3273c9;
-}
-
-.task-stat-icon.amber {
-  background: #fff4e4;
-  color: #c4770d;
-}
-
-.task-stat-icon.red {
-  background: #fff0ee;
-  color: #cb3d31;
-}
-
-.task-stat-icon.green {
-  background: #e8f8f1;
-  color: #1a8761;
-}
-
-.task-stat div {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.task-stat small {
-  color: #859b96;
-  font-size: 10px;
-}
-
-.task-stat strong {
-  color: var(--et-green-950);
-  font-size: 19px;
-  line-height: 1;
+  color: var(--et-ink-soft);
 }
 
 .task-area {
@@ -467,22 +370,11 @@ onMounted(() => {
   min-width: 0;
 }
 
-.task-index {
-  padding: 2px 6px;
-  border-radius: 5px;
-  background: #eef8f5;
-  color: #258e7c;
-  font-family: "Cascadia Code", Consolas, monospace;
-  font-size: 8px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-}
-
 .task-order-no {
   padding: 0;
   border: 0;
   background: transparent;
-  color: #0f665d;
+  color: var(--et-brand-700);
   cursor: pointer;
   font-size: 15px;
   font-weight: 700;
@@ -496,7 +388,7 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 16px;
-  color: #7d9590;
+  color: var(--et-muted);
   font-size: 10px;
 }
 
@@ -507,7 +399,7 @@ onMounted(() => {
 }
 
 .task-meta .el-icon {
-  color: #93aca6;
+  color: var(--et-muted);
   font-size: 11px;
 }
 
@@ -527,8 +419,8 @@ onMounted(() => {
 .detail-label {
   display: block;
   margin-bottom: 4px;
-  color: #90a5a0;
-  font-size: 9px;
+  color: var(--et-muted);
+  font-size: 12px;
 }
 
 .task-address,
@@ -538,7 +430,7 @@ onMounted(() => {
 
 .task-address strong,
 .task-contact strong {
-  color: #365650;
+  color: var(--et-ink-soft);
   font-size: 11px;
   font-weight: 650;
   line-height: 1.5;
@@ -562,8 +454,8 @@ onMounted(() => {
   padding: 4px 7px;
   border: 1px solid var(--et-line-soft);
   border-radius: 7px;
-  background: #fafdfc;
-  color: #41615a;
+  background: var(--et-surface-muted);
+  color: var(--et-ink-soft);
   font-size: 10px;
 }
 
@@ -573,7 +465,7 @@ onMounted(() => {
 }
 
 .task-item b {
-  color: #809792;
+  color: var(--et-muted);
   font-size: 9px;
 }
 
@@ -591,7 +483,7 @@ onMounted(() => {
   padding: 9px 11px;
   border: 1px solid var(--et-line-soft);
   border-radius: 10px;
-  background: #fbfdfc;
+  background: var(--et-surface-muted);
 }
 
 .verify-tile.pending {
@@ -600,8 +492,8 @@ onMounted(() => {
 }
 
 .verify-tile.ok {
-  border-color: #c8e8df;
-  background: #f8fffc;
+  border-color: var(--et-success-line);
+  background: var(--et-success-soft);
 }
 
 .verify-icon {
@@ -610,19 +502,19 @@ onMounted(() => {
   height: 28px;
   place-items: center;
   border-radius: 8px;
-  background: #eef7f5;
-  color: #6a9189;
+  background: var(--et-surface-muted);
+  color: var(--et-muted);
   font-size: 14px;
 }
 
 .verify-tile.pending .verify-icon {
   background: #ffefd9;
-  color: #c47a10;
+  color: var(--et-warning);
 }
 
 .verify-tile.ok .verify-icon {
-  background: #def4ea;
-  color: #17835d;
+  background: var(--et-success-tint);
+  color: var(--et-success);
 }
 
 .verify-copy {
@@ -633,28 +525,13 @@ onMounted(() => {
 }
 
 .verify-copy small {
-  color: #91a6a1;
-  font-size: 9px;
+  color: var(--et-muted);
+  font-size: 12px;
 }
 
 .verify-copy strong {
-  color: #2c5048;
-  font-size: 11px;
-}
-
-.verify-state {
-  color: #8da39e;
-  font-family: "Cascadia Code", Consolas, monospace;
-  font-size: 8px;
-  font-weight: 700;
-}
-
-.verify-tile.pending .verify-state {
-  color: #b87514;
-}
-
-.verify-tile.ok .verify-state {
-  color: #1e8464;
+  color: var(--et-ink-soft);
+  font-size: 14px;
 }
 
 .verify-note {
@@ -662,7 +539,7 @@ onMounted(() => {
   align-items: flex-start;
   gap: 5px;
   padding: 7px 8px;
-  color: #98aaa7;
+  color: var(--et-muted);
   font-size: 9px;
   line-height: 1.5;
 }
@@ -670,7 +547,7 @@ onMounted(() => {
 .verify-note .el-icon {
   flex: 0 0 auto;
   margin-top: 1px;
-  color: #84b9b0;
+  color: var(--et-muted);
 }
 
 .task-card-foot {
@@ -686,12 +563,12 @@ onMounted(() => {
   display: flex;
   align-items: baseline;
   gap: 7px;
-  color: #91a5a1;
+  color: var(--et-muted);
   font-size: 9px;
 }
 
 .task-time strong {
-  color: #6c8983;
+  color: var(--et-muted);
   font-size: 10px;
   font-weight: 600;
 }
@@ -713,7 +590,7 @@ onMounted(() => {
   margin-bottom: 15px;
   padding: 10px 12px;
   border-radius: 9px;
-  background: #f6faf9;
+  background: var(--et-surface-muted);
 }
 
 .reject-target .detail-label {
@@ -721,7 +598,7 @@ onMounted(() => {
 }
 
 .reject-target strong {
-  color: #2c544d;
+  color: var(--et-ink-soft);
   font-size: 12px;
 }
 
@@ -738,7 +615,7 @@ onMounted(() => {
 }
 
 .reject-field label span {
-  color: #d92d20;
+  color: var(--et-red);
 }
 
 .reject-field .el-select {
@@ -748,6 +625,39 @@ onMounted(() => {
 @media (max-width: 1280px) {
   .task-body {
     grid-template-columns: minmax(0, 1fr) 300px;
+  }
+}
+
+@media (max-width: 800px) {
+  .task-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .task-card {
+    padding: 14px 12px;
+  }
+
+  .task-card-head,
+  .task-card-foot {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .task-meta,
+  .task-actions {
+    flex-wrap: wrap;
+    gap: 6px 10px;
+  }
+
+  .task-detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .task-address strong {
+    overflow-wrap: anywhere;
   }
 }
 </style>

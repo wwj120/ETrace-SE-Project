@@ -1,9 +1,43 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
-import ElementPlus from 'element-plus'
-import * as ElementPlusIconsVue from '@element-plus/icons-vue'
-import zhCn from 'element-plus/es/locale/lang/zh-cn'
-import 'element-plus/dist/index.css'
+import {
+  ElButton,
+  ElConfigProvider,
+  ElDialog,
+  ElDropdown,
+  ElDropdownItem,
+  ElDropdownMenu,
+  ElIcon,
+  ElInput,
+  ElInputNumber,
+  ElLoading,
+  ElOption,
+  ElSelect,
+  ElSwitch,
+  ElTag,
+} from 'element-plus'
+import {
+  ArrowDown, Back, Box, Calendar, CircleCheck, CircleCheckFilled, CircleClose,
+  CircleCloseFilled, Clock, Cpu, Delete, DocumentChecked, DocumentDelete, EditPen,
+  Files, Finished, House, InfoFilled, Iphone, Location, Lock, MagicStick, Plus,
+  PriceTag, Printer, Promotion, Refresh, RefreshRight, RemoveFilled, Right, Setting,
+  Sort, SwitchButton, Tickets, Timer, Tools, User, Van, View, WarningFilled,
+  WarnTriangleFilled,
+} from '@element-plus/icons-vue'
+import 'element-plus/es/components/button/style/css'
+import 'element-plus/es/components/dialog/style/css'
+import 'element-plus/es/components/dropdown/style/css'
+import 'element-plus/es/components/input/style/css'
+import 'element-plus/es/components/input-number/style/css'
+import 'element-plus/es/components/loading/style/css'
+import 'element-plus/es/components/message/style/css'
+import 'element-plus/es/components/message-box/style/css'
+import 'element-plus/es/components/select/style/css'
+import 'element-plus/es/components/switch/style/css'
+import 'element-plus/es/components/tag/style/css'
+import '@fontsource-variable/inter'
+import '@fontsource-variable/geist-mono'
+import '@fontsource-variable/noto-sans-sc'
 import '@/styles/base.css'
 import App from './App.vue'
 import router from './router'
@@ -16,10 +50,24 @@ const pinia = createPinia()
 
 app.use(pinia)
 app.use(router)
-app.use(ElementPlus, { locale: zhCn })
+app.use(ElLoading)
 
-for (const [key, component] of Object.entries(ElementPlusIconsVue)) {
-  app.component(key, component)
+for (const component of [
+  ElButton, ElConfigProvider, ElDialog, ElDropdown, ElDropdownItem, ElDropdownMenu,
+  ElIcon, ElInput, ElInputNumber, ElOption, ElSelect, ElSwitch, ElTag,
+]) {
+  app.use(component)
+}
+
+for (const [name, component] of Object.entries({
+  ArrowDown, Back, Box, Calendar, CircleCheck, CircleCheckFilled, CircleClose,
+  CircleCloseFilled, Clock, Cpu, Delete, DocumentChecked, DocumentDelete, EditPen,
+  Files, Finished, House, InfoFilled, Iphone, Location, Lock, MagicStick, Plus,
+  PriceTag, Printer, Promotion, Refresh, RefreshRight, RemoveFilled, Right, Setting,
+  Sort, SwitchButton, Tickets, Timer, Tools, User, Van, View, WarningFilled,
+  WarnTriangleFilled,
+})) {
+  app.component(name, component)
 }
 
 const uiStore = useUiStore()

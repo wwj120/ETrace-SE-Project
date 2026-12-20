@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElTable, ElTableColumn as TableColumn } from 'element-plus'
+import 'element-plus/es/components/table/style/css'
 import { orderApi, userApi } from '@/api'
 import StatusChip from '@/components/StatusChip.vue'
 import type { CollectorOption, Order } from '@/types'
@@ -8,6 +9,7 @@ import { formatDateTime, isHighRiskOrder, RISK_LABELS } from '@/utils/format'
 
 type DialogAction = 'SUSPEND' | 'RESUME' | 'CANCEL'
 
+const ElTableColumn = TableColumn<Order>
 const suspendable = ref<Order[]>([])
 const exceptions = ref<Order[]>([])
 const collectors = ref<CollectorOption[]>([])
@@ -116,13 +118,12 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="page-container fade-up">
+  <div class="page-container">
     <div class="page-heading compact">
       <div>
-        <span class="eyebrow">Admin · Exception</span>
         <h1 class="page-title">异常处置</h1>
         <p class="page-subtitle">
-          Exception 不是终态：仅管理员可以恢复为 Assigned 或终止为 Cancelled。恢复时可重指定回收员。
+          暂停需要人工处理的订单。恢复履约时可以重新选择回收员。
         </p>
       </div>
       <div class="heading-actions">
@@ -133,28 +134,17 @@ onMounted(() => {
       </div>
     </div>
 
-    <div class="exception-stats">
-      <div class="exception-stat">
-        <span class="exception-stat-icon amber"><el-icon><WarnTriangleFilled /></el-icon></span>
-        <div><small>可挂起订单</small><strong>{{ stats.suspendable }}</strong></div>
-      </div>
-      <div class="exception-stat">
-        <span class="exception-stat-icon red"><el-icon><WarningFilled /></el-icon></span>
-        <div><small>当前异常订单</small><strong>{{ stats.exceptions }}</strong></div>
-      </div>
-      <div class="exception-stat">
-        <span class="exception-stat-icon purple"><el-icon><Files /></el-icon></span>
-        <div><small>异常中的高风险订单</small><strong>{{ stats.highRisk }}</strong></div>
-      </div>
-    </div>
+    <dl class="status-summary" aria-label="异常订单概况">
+      <div><dt>可挂起订单</dt><dd>{{ stats.suspendable }}</dd></div>
+      <div><dt>当前异常订单</dt><dd>{{ stats.exceptions }}</dd></div>
+      <div><dt>异常中的高风险订单</dt><dd>{{ stats.highRisk }}</dd></div>
+    </dl>
 
     <div class="exception-grid">
       <section class="surface flush exception-card">
         <div class="card-head">
           <div>
-            <span class="section-kicker">Suspendable</span>
             <h2 class="section-title">可挂起订单 <span class="count-pill">{{ suspendable.length }}</span></h2>
-            <p class="section-note">Scheduled / Assigned / Collected / AtStation / Outbound → Exception</p>
           </div>
         </div>
 
@@ -193,9 +183,7 @@ onMounted(() => {
       <section class="surface flush exception-card">
         <div class="card-head">
           <div>
-            <span class="section-kicker">Exception Queue</span>
             <h2 class="section-title">异常订单 <span class="count-pill">{{ exceptions.length }}</span></h2>
-            <p class="section-note">仅 ADMIN 可恢复或终止；其他角色操作将返回 403。</p>
           </div>
         </div>
 
@@ -307,64 +295,6 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.exception-stats {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 13px;
-  margin-bottom: 16px;
-}
-
-.exception-stat {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  padding: 13px 15px;
-  border: 1px solid rgba(220, 232, 229, 0.8);
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.76);
-}
-
-.exception-stat-icon {
-  display: grid;
-  width: 33px;
-  height: 33px;
-  place-items: center;
-  border-radius: 10px;
-  font-size: 16px;
-}
-
-.exception-stat-icon.amber {
-  background: #fff4e4;
-  color: #c4770d;
-}
-
-.exception-stat-icon.red {
-  background: #fff0ee;
-  color: #cb3d31;
-}
-
-.exception-stat-icon.purple {
-  background: #f1edff;
-  color: #7359c5;
-}
-
-.exception-stat div {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.exception-stat small {
-  color: #859b96;
-  font-size: 10px;
-}
-
-.exception-stat strong {
-  color: var(--et-green-950);
-  font-size: 19px;
-  line-height: 1;
-}
-
 .exception-grid {
   display: grid;
   grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
@@ -393,9 +323,9 @@ onMounted(() => {
   height: 20px;
   place-items: center;
   border-radius: 999px;
-  background: #eef8f5;
-  color: #188373;
-  font-family: "Cascadia Code", Consolas, monospace;
+  background: var(--et-brand-50);
+  color: var(--et-brand-700);
+  font-family: var(--et-font-mono);
   font-size: 10px;
 }
 
@@ -419,26 +349,26 @@ onMounted(() => {
 }
 
 .exception-order .order-no {
-  color: #125e56;
+  color: var(--et-brand-700);
   font-size: 11px;
   font-weight: 700;
 }
 
 .exception-order small {
   overflow: hidden;
-  color: #8da29e;
+  color: var(--et-muted);
   font-size: 9px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .muted-text {
-  color: #819792;
+  color: var(--et-muted);
   font-size: 10px;
 }
 
 .time-text {
-  color: #91a5a1;
+  color: var(--et-muted);
   font-size: 9px;
 }
 
@@ -462,10 +392,10 @@ onMounted(() => {
   gap: 8px;
   margin-top: 16px;
   padding: 12px 14px;
-  border: 1px solid #e5eeee;
+  border: 1px solid var(--et-line-soft);
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.6);
-  color: #8da29e;
+  color: var(--et-muted);
   font-size: 10px;
   line-height: 1.65;
 }
@@ -473,7 +403,7 @@ onMounted(() => {
 .br12-note .el-icon {
   flex: 0 0 auto;
   margin-top: 2px;
-  color: #78b4aa;
+  color: var(--et-muted);
 }
 
 .br12-note p {
@@ -481,8 +411,8 @@ onMounted(() => {
 }
 
 .br12-note b {
-  color: #5d7d76;
-  font-family: "Cascadia Code", Consolas, monospace;
+  color: var(--et-muted);
+  font-family: var(--et-font-mono);
   font-size: 9px;
 }
 
@@ -494,7 +424,7 @@ onMounted(() => {
   margin-bottom: 15px;
   padding: 11px 12px;
   border-radius: 10px;
-  background: #f6faf9;
+  background: var(--et-surface-muted);
 }
 
 .dialog-order > div {
@@ -504,12 +434,12 @@ onMounted(() => {
 }
 
 .dialog-order span {
-  color: #91a5a1;
+  color: var(--et-muted);
   font-size: 9px;
 }
 
 .dialog-order strong {
-  color: #2e5a52;
+  color: var(--et-ink-soft);
   font-size: 12px;
 }
 
@@ -526,7 +456,7 @@ onMounted(() => {
 }
 
 .dialog-field label span {
-  color: #d92d20;
+  color: var(--et-red);
 }
 
 .full-width {
@@ -552,7 +482,7 @@ onMounted(() => {
 }
 
 .cancel-warning b {
-  font-family: "Cascadia Code", Consolas, monospace;
+  font-family: var(--et-font-mono);
   font-size: 9px;
 }
 

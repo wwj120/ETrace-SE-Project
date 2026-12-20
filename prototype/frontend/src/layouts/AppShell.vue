@@ -17,8 +17,8 @@ const navItems = computed(() => {
   switch (auth.role) {
     case 'RESIDENT':
       return [
-        { to: '/resident/create', label: '新建预约', icon: 'EditPen' },
         { to: '/resident/orders', label: '我的订单', icon: 'Tickets' },
+        { to: '/resident/create', label: '新建预约', icon: 'Plus' },
       ]
     case 'COLLECTOR':
       return [{ to: '/collector/tasks', label: '今日任务', icon: 'Van' }]
@@ -62,14 +62,14 @@ function logout() {
 </script>
 
 <template>
-  <div class="app-frame">
+  <div class="app-frame" :class="{ 'has-dock': navItems.length > 1 }">
     <header class="topbar">
       <div class="topbar-inner">
         <RouterLink to="/" class="brand-link" aria-label="ETrace 首页">
           <BrandLogo />
         </RouterLink>
 
-        <nav class="main-nav" aria-label="主导航">
+        <nav class="main-nav" :class="{ single: navItems.length === 1 }" aria-label="主导航">
           <RouterLink v-for="item in navItems" :key="item.to" :to="item.to" class="nav-link">
             <el-icon :size="16"><component :is="item.icon" /></el-icon>
             <span>{{ item.label }}</span>
@@ -98,7 +98,6 @@ function logout() {
                   :command="account.role"
                   :disabled="account.role === auth.role"
                 >
-                  <span class="role-dot" :class="account.role"></span>
                   <span class="switch-label">{{ account.label }}</span>
                   <span class="switch-hint">{{ account.username }}</span>
                 </el-dropdown-item>
@@ -129,12 +128,6 @@ function logout() {
       </RouterView>
     </main>
 
-    <footer class="app-footer">
-      <div class="footer-inner">
-        <span><strong>ETrace</strong> · 面向居民电子废弃物的上门回收预约与全链路溯源系统</span>
-        <span>教学演示原型 · 不构成法定环保文书</span>
-      </div>
-    </footer>
   </div>
 </template>
 
@@ -149,18 +142,17 @@ function logout() {
   position: sticky;
   z-index: 1000;
   top: 0;
-  border-bottom: 1px solid rgba(220, 232, 229, 0.82);
-  background: rgba(255, 255, 255, 0.93);
-  backdrop-filter: blur(16px);
+  border-bottom: 1px solid var(--et-line);
+  background: var(--et-white);
 }
 
 .topbar-inner {
   display: flex;
-  width: min(1560px, calc(100% - 48px));
+  width: min(1376px, calc(100% - 64px));
   height: 68px;
   margin: 0 auto;
   align-items: center;
-  gap: 24px;
+  gap: clamp(18px, 4vw, 64px);
 }
 
 .brand-link {
@@ -182,8 +174,8 @@ function logout() {
   gap: 7px;
   height: 100%;
   padding: 0 14px;
-  border-radius: 10px;
-  color: #5e7772;
+  border-radius: 0;
+  color: var(--et-muted);
   font-size: 13px;
   font-weight: 650;
   transition: color 0.18s ease, background 0.18s ease;
@@ -191,13 +183,12 @@ function logout() {
 }
 
 .nav-link:hover {
-  color: var(--et-green-700);
-  background: #f2f9f7;
+  color: var(--et-brand-700);
+  background: var(--et-brand-50);
 }
 
 .nav-link.router-link-active {
-  color: var(--et-green-700);
-  background: #eaf7f4;
+  color: var(--et-brand-800);
 }
 
 .nav-link.router-link-active::after {
@@ -208,7 +199,7 @@ function logout() {
   left: 14px;
   height: 3px;
   border-radius: 4px 4px 0 0;
-  background: var(--et-green-600);
+  background: var(--et-brand-600);
 }
 
 .topbar-spacer {
@@ -223,14 +214,8 @@ function logout() {
 }
 
 .demo-badge {
-  padding: 4px 9px;
-  border: 1px solid #cbe8e1;
-  border-radius: 999px;
-  background: #f2fbf8;
-  color: #188374;
-  font-size: 10px;
-  font-weight: 750;
-  letter-spacing: 0.06em;
+  color: var(--et-muted);
+  font-size: 12px;
   white-space: nowrap;
 }
 
@@ -240,9 +225,9 @@ function logout() {
   gap: 5px;
   padding: 7px 10px;
   border: 1px solid var(--et-line);
-  border-radius: 9px;
+  border-radius: 999px;
   background: #fff;
-  color: #4c6660;
+  color: var(--et-ink-soft);
   cursor: pointer;
   font-size: 12px;
   transition: all 0.18s ease;
@@ -250,9 +235,9 @@ function logout() {
 }
 
 .switch-trigger:hover {
-  border-color: #aad5cf;
-  color: var(--et-green-700);
-  background: #f5fbfa;
+  border-color: var(--et-brand-200);
+  color: var(--et-brand-700);
+  background: var(--et-brand-50);
 }
 
 .switch-trigger:disabled {
@@ -269,41 +254,13 @@ function logout() {
 }
 
 .switch-menu-head strong {
-  color: var(--et-green-950);
+  color: var(--et-brand-950);
   font-size: 13px;
 }
 
 .switch-menu-head span {
   color: var(--et-muted);
   font-size: 11px;
-}
-
-.role-dot {
-  width: 8px;
-  height: 8px;
-  margin-right: 7px;
-  border-radius: 50%;
-  background: var(--et-green-600);
-}
-
-.role-dot.COLLECTOR {
-  background: #e0702b;
-}
-
-.role-dot.STATION {
-  background: #7c5cd6;
-}
-
-.role-dot.RECYCLER {
-  background: #2c8a55;
-}
-
-.role-dot.ADMIN {
-  background: #c2413b;
-}
-
-.role-dot.RESIDENT {
-  background: #1978b9;
 }
 
 .switch-label {
@@ -315,8 +272,8 @@ function logout() {
 .switch-hint {
   margin-left: auto;
   padding-left: 14px;
-  color: #9aada9;
-  font-family: "Cascadia Code", Consolas, monospace;
+  color: var(--et-muted);
+  font-family: var(--et-font-mono);
   font-size: 10px;
 }
 
@@ -326,7 +283,7 @@ function logout() {
   gap: 8px;
   padding: 4px 8px 4px 5px;
   border-radius: 10px;
-  background: #f7fbfa;
+
 }
 
 .avatar {
@@ -334,9 +291,9 @@ function logout() {
   width: 30px;
   height: 30px;
   place-items: center;
-  border-radius: 9px;
-  background: linear-gradient(145deg, #dff4ef, #c4e9e3);
-  color: #0b5c55;
+  border-radius: 50%;
+  background: var(--et-sky);
+  color: var(--et-ink-soft);
   font-size: 13px;
   font-weight: 800;
 }
@@ -359,7 +316,7 @@ function logout() {
 }
 
 .user-role {
-  color: #8ca09c;
+  color: var(--et-muted);
   font-size: 10px;
   white-space: nowrap;
 }
@@ -372,7 +329,7 @@ function logout() {
   border: 1px solid transparent;
   border-radius: 9px;
   background: transparent;
-  color: #809590;
+  color: var(--et-muted);
   cursor: pointer;
   transition: all 0.18s ease;
 }
@@ -380,7 +337,7 @@ function logout() {
 .logout-btn:hover {
   border-color: #f4d4cf;
   background: #fff7f6;
-  color: #b42318;
+  color: var(--et-red);
 }
 
 .app-main {
@@ -388,23 +345,90 @@ function logout() {
   padding: 26px 0 36px;
 }
 
-.app-footer {
-  border-top: 1px solid rgba(220, 232, 229, 0.85);
-  background: rgba(255, 255, 255, 0.55);
-  color: #90a4a0;
-  font-size: 11px;
+@media (max-width: 980px) {
+  .topbar-inner {
+    width: calc(100% - 40px);
+    gap: 12px;
+  }
+
+  .demo-badge,
+  .brand-link :deep(.brand-sub) {
+    display: none;
+  }
 }
 
-.footer-inner {
-  display: flex;
-  width: min(1520px, calc(100% - 64px));
-  margin: 0 auto;
-  padding: 14px 0 16px;
-  justify-content: space-between;
-  gap: 20px;
+@media (max-width: 840px) {
+  .topbar-inner {
+    height: 60px;
+    width: calc(100% - 28px);
+    gap: 6px;
+  }
+
+  .topbar-actions {
+    gap: 6px;
+  }
+
+  .switch-trigger,
+  .logout-btn {
+    min-height: 40px;
+  }
+
+  .main-nav.single {
+    display: none;
+  }
+
+  .has-dock {
+    --dock-height: calc(68px + env(safe-area-inset-bottom));
+    padding-bottom: var(--dock-height);
+  }
+
+  .main-nav {
+    position: fixed;
+    inset: auto 0 0;
+    height: var(--dock-height);
+    padding: 6px 12px calc(6px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--et-line);
+    background: var(--et-white);
+    box-shadow: 0 -4px 16px #15254d06;
+  }
+
+  .nav-link {
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    padding: 0;
+    font-size: 12px;
+    border-radius: 15px;
+  }
+
+  .nav-link .el-icon {
+    font-size: 20px !important;
+  }
+
+  .nav-link.router-link-active {
+    background: var(--et-brand-100);
+    color: var(--et-brand-950);
+  }
+
+  .nav-link.router-link-active::after {
+    display: none;
+  }
+
+  .app-main {
+    padding: 18px 0 24px;
+  }
 }
 
-.footer-inner strong {
-  color: #59736e;
+@media (max-width: 520px) {
+  .user-chip {
+    display: none;
+  }
+
+  .brand-link :deep(.brand-symbol) {
+    width: 34px;
+    height: 34px;
+    border-radius: 11px;
+  }
 }
 </style>

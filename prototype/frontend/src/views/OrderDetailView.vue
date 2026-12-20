@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElTimeline, ElTimelineItem } from 'element-plus'
+import 'element-plus/es/components/timeline/style/css'
+import 'element-plus/es/components/timeline-item/style/css'
 import { orderApi } from '@/api'
 import RiskAckDialog from '@/components/RiskAckDialog.vue'
 import StatusChip from '@/components/StatusChip.vue'
@@ -14,6 +16,7 @@ import {
   EVENT_LABELS,
   formatDateTime,
   isHighRiskOrder,
+  STATUS_LABELS,
 } from '@/utils/format'
 
 const route = useRoute()
@@ -22,7 +25,9 @@ const auth = useAuthStore()
 
 const order = ref<Order | null>(null)
 const loading = ref(false)
+const exporting = ref(false)
 const riskDialogVisible = ref(false)
+const showEventCodes = ref(false)
 
 const events = computed<CustodyEvent[]>(() =>
   [...(order.value?.events ?? [])].sort(
@@ -48,7 +53,7 @@ const canConfirmHandover = computed(
 )
 const canExport = computed(
   () =>
-    isResidentOwner.value &&
+    (isResidentOwner.value || auth.role === 'ADMIN') &&
     order.value &&
     ['ReceivedByRecycler', 'Certified'].includes(order.value.status),
 )
@@ -84,12 +89,19 @@ async function confirmHandover() {
 }
 
 async function exportCertificate() {
-  if (!order.value) return
+  const current = order.value
+  if (!current || exporting.value) return
+  exporting.value = true
   try {
-    await orderApi.issueCertificate(order.value.id)
-    await router.push({ name: 'order-certificate', params: { id: order.value.id } })
+    if (current.status === 'ReceivedByRecycler') {
+      const { certNo, issuedAt } = await orderApi.issueCertificate(current.id)
+      order.value = { ...current, status: 'Certified', certificate: { certNo, issuedAt } }
+    }
+    await router.push({ name: 'order-certificate', params: { id: current.id } })
   } catch {
     // 统一错误横幅已由 Axios 拦截器展示
+  } finally {
+    exporting.value = false
   }
 }
 
@@ -110,17 +122,13 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="page-container fade-up">
+  <div class="page-container">
     <div class="page-heading compact detail-heading">
       <div>
-        <span class="eyebrow">Chain of Custody · W4</span>
         <div class="title-line">
           <h1 class="page-title">订单 {{ order?.orderNo ?? '详情' }}</h1>
           <StatusChip v-if="order" :status="order.status" />
         </div>
-        <p class="page-subtitle">
-          从预约创建到凭证出具的每一次交接，都以只追加事件沉淀在监管链中。
-        </p>
       </div>
       <div class="heading-actions">
         <el-button class="btn-soft" @click="router.back()">
@@ -135,7 +143,7 @@ onMounted(() => {
           <el-icon><CircleCheck /></el-icon>
           确认现场交接
         </el-button>
-        <el-button v-if="canExport" type="primary" @click="exportCertificate">
+        <el-button v-if="canExport" type="primary" :loading="exporting" @click="exportCertificate">
           <el-icon><DocumentChecked /></el-icon>
           {{ order?.status === 'Certified' ? '查看凭证' : '导出凭证' }}
         </el-button>
@@ -146,44 +154,36 @@ onMounted(() => {
       <template v-if="order">
         <section class="surface overview-card">
           <div class="overview-main">
-            <div class="overview-top">
-              <div class="order-identity">
-                <span class="field-label">订单号</span>
-                <span class="order-number mono">{{ order.orderNo }}</span>
-              </div>
-              <div class="overview-pills">
-                <span class="soft-pill"><el-icon><Location /></el-icon>{{ order.zoneName }}</span>
-                <span class="soft-pill"><el-icon><Clock /></el-icon>{{ order.slotDate }} {{ order.slotCode }}</span>
-                <span class="soft-pill"><el-icon><User /></el-icon>{{ order.residentName }}</span>
-              </div>
-            </div>
-
-            <div class="info-grid">
+            <h2 class="section-title">预约信息</h2>
+            <dl class="info-grid">
               <div class="info-item">
-                <span>联系电话（脱敏）</span>
-                <strong class="mono">{{ order.phone }}</strong>
+                <dt>服务区</dt><dd>{{ order.zoneName }}</dd>
               </div>
               <div class="info-item">
-                <span>上门地址</span>
-                <strong>{{ order.addressText }}</strong>
+                <dt>预约时段</dt><dd>{{ order.slotDate }} {{ order.slotCode }}</dd>
               </div>
               <div class="info-item">
-                <span>回收员</span>
-                <strong>{{ order.assignment?.collectorName ?? '尚未派单' }}</strong>
+                <dt>上门地址</dt><dd>{{ order.addressText }}</dd>
               </div>
               <div class="info-item">
-                <span>下单时间</span>
-                <strong>{{ formatDateTime(order.createdAt) }}</strong>
+                <dt>居民</dt><dd>{{ order.residentName }}</dd>
               </div>
               <div class="info-item">
-                <span>批次号</span>
-                <strong class="mono">{{ order.batchNo ?? '—' }}</strong>
+                <dt>联系电话</dt><dd class="mono">{{ order.phone }}</dd>
               </div>
               <div class="info-item">
-                <span>凭证编号</span>
-                <strong class="mono">{{ order.certificate?.certNo ?? '—' }}</strong>
+                <dt>回收员</dt><dd>{{ order.assignment?.collectorName ?? '尚未派单' }}</dd>
               </div>
-            </div>
+              <div class="info-item">
+                <dt>下单时间</dt><dd>{{ formatDateTime(order.createdAt) }}</dd>
+              </div>
+              <div class="info-item">
+                <dt>批次号</dt><dd class="mono">{{ order.batchNo ?? '—' }}</dd>
+              </div>
+              <div class="info-item">
+                <dt>凭证编号</dt><dd class="mono">{{ order.certificate?.certNo ?? '—' }}</dd>
+              </div>
+            </dl>
 
             <div class="item-strip">
               <div v-for="item in order.items" :key="item.id" class="item-card">
@@ -202,7 +202,7 @@ onMounted(() => {
           </div>
 
           <div class="evidence-panel">
-            <div class="evidence-card risk-evidence" :class="{ done: order.riskAck, pending: order.riskAck === null && highRisk, none: !highRisk }">
+            <div class="evidence-card risk-evidence" :class="{ done: order.riskAck, pending: highRisk && !order.riskAck }">
               <div class="evidence-head">
                 <span class="evidence-icon"><el-icon><WarningFilled /></el-icon></span>
                 <div>
@@ -211,9 +211,6 @@ onMounted(() => {
                     !highRisk ? '无需确认' : order.riskAck ? '已完成' : '待确认'
                   }}</strong>
                 </div>
-                <span class="evidence-state">
-                  {{ !highRisk ? 'LOW' : order.riskAck ? 'PASS' : 'GATE' }}
-                </span>
               </div>
               <div v-if="order.riskAck" class="evidence-detail">
                 <span>{{ ACK_LABELS[order.riskAck.method] }}</span>
@@ -221,9 +218,8 @@ onMounted(() => {
                 <span>{{ formatDateTime(order.riskAck.acknowledgedAt) }}</span>
               </div>
               <p v-else-if="highRisk" class="evidence-note">
-                居民完成确认前，后端 <b>RiskGate</b> 会拦截揽收并返回 <b>409</b>。
+                居民完成风险确认后，回收员才能揽收。
               </p>
-              <p v-else class="evidence-note">订单仅包含低风险品类，不触发风险门禁。</p>
             </div>
 
             <div class="evidence-card handover-evidence" :class="{ done: order.residentConfirmedAt }">
@@ -233,11 +229,10 @@ onMounted(() => {
                   <span class="evidence-label">居民现场交接确认</span>
                   <strong>{{ order.residentConfirmedAt ? '已确认' : '未确认' }}</strong>
                 </div>
-                <span class="evidence-state">{{ order.residentConfirmedAt ? 'TIME' : 'WAIT' }}</span>
               </div>
               <div class="evidence-detail">
                 <span v-if="order.residentConfirmedAt" class="mono">{{ formatDateTime(order.residentConfirmedAt) }}</span>
-                <span v-else>确认时间戳写入 <b>resident_confirmed_at</b></span>
+                <span v-else>等待居民确认现场交接</span>
               </div>
             </div>
           </div>
@@ -245,16 +240,14 @@ onMounted(() => {
 
         <section class="surface timeline-card">
           <div class="timeline-head">
-            <div class="timeline-head-copy">
-              <span class="section-kicker">Append-only Ledger</span>
-              <h2 class="section-title">监管链时间线 <span class="count-pill">{{ events.length }} 条事件</span></h2>
-              <p class="section-note">按时间升序排列，包含状态迁移与风险确认审计事件；历史事件不可修改、不可删除。</p>
+            <div class="timeline-heading">
+              <h2 class="section-title">监管链记录</h2>
+              <span class="timeline-count">{{ events.length }} 条</span>
             </div>
-            <div class="timeline-legend">
-              <span><i class="legend-dot transition"></i>状态迁移</span>
-              <span><i class="legend-dot audit"></i>审计事件</span>
-              <span class="chain-lock"><el-icon><Lock /></el-icon>只追加</span>
-            </div>
+            <label v-if="events.length" class="event-code-toggle">
+              <span>显示事件代码</span>
+              <el-switch v-model="showEventCodes" aria-label="显示事件代码" />
+            </label>
           </div>
 
           <el-timeline class="custody-timeline">
@@ -264,30 +257,31 @@ onMounted(() => {
               hide-timestamp
             >
               <template #dot>
-                <span class="event-dot" :class="eventTone(event)">
-                  <el-icon :size="13"><component :is="eventIcon(event)" /></el-icon>
+                <span class="event-dot" :class="eventTone(event)" aria-hidden="true">
+                  <el-icon :size="15"><component :is="eventIcon(event)" /></el-icon>
                 </span>
               </template>
-              <div class="event-row">
-                <span class="event-index mono">{{ String(index + 1).padStart(2, '0') }}</span>
+              <div class="event-row" :class="{ 'event-latest': index === events.length - 1 }">
                 <div class="event-main">
                   <div class="event-title-line">
                     <strong>{{ EVENT_LABELS[event.eventType] ?? event.eventType }}</strong>
-                    <span class="event-code mono">{{ event.eventType }}</span>
-                    <span class="event-transition">
-                      <span>{{ event.fromStatus ?? '—' }}</span>
-                      <el-icon><Right /></el-icon>
-                      <span>{{ event.toStatus }}</span>
-                    </span>
+                    <span v-if="index === events.length - 1" class="event-recent">最近一次</span>
                   </div>
-                  <div class="event-meta">
-                    <span
-                      ><el-icon><User /></el-icon>{{ event.actorName }} · {{ actorLabel(event.actorRole) }}</span
-                    >
-                    <span v-if="event.note">{{ event.note }}</span>
-                  </div>
+                  <span class="event-meta">
+                    {{ event.actorName }}
+                    <template v-if="event.actorRole !== 'SYSTEM'"> · {{ actorLabel(event.actorRole) }}</template>
+                  </span>
                 </div>
-                <span class="event-time mono">{{ formatDateTime(event.createdAt) }}</span>
+                <time class="event-time mono" :datetime="event.createdAt">{{ formatDateTime(event.createdAt) }}</time>
+                <p v-if="event.note" class="event-note">{{ event.note }}</p>
+                <div v-if="showEventCodes" class="event-data">
+                  <code class="mono">{{ event.eventType }}</code>
+                  <span v-if="event.fromStatus !== event.toStatus">
+                    {{ event.fromStatus ? STATUS_LABELS[event.fromStatus] : '新订单' }}
+                    <span aria-hidden="true">→</span>
+                    {{ STATUS_LABELS[event.toStatus] }}
+                  </span>
+                </div>
               </div>
             </el-timeline-item>
           </el-timeline>
@@ -295,7 +289,7 @@ onMounted(() => {
           <div v-if="events.length === 0" class="empty-state">
             <span class="empty-icon"><el-icon><Clock /></el-icon></span>
             <h3>暂无监管链事件</h3>
-            <p>订单创建后应至少包含一条 ORDER_SCHEDULED 事件。</p>
+            <p>预约、交接和出证记录会出现在这里。</p>
           </div>
         </section>
       </template>
@@ -355,83 +349,32 @@ onMounted(() => {
   min-width: 0;
 }
 
-.overview-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 9px;
-}
-
-.order-identity {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.field-label {
-  color: #8aa09b;
-  font-size: 10px;
-}
-
-.order-number {
-  color: #0c554f;
-  font-size: 17px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.overview-pills {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 6px;
-}
-
-.soft-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 7px;
-  border-radius: 6px;
-  background: #f4f8f7;
-  color: #66827c;
-  font-size: 10px;
-  white-space: nowrap;
-}
-
-.soft-pill .el-icon {
-  font-size: 11px;
-}
-
 .info-grid {
   display: grid;
-  grid-template-columns: 1.05fr 1.5fr 1fr;
-  gap: 8px 15px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 8px 16px;
+  margin: 12px 0 0;
 }
 
 .info-item {
-  display: flex;
   min-width: 0;
-  flex-direction: column;
-  gap: 4px;
-  padding: 7px 0;
-  border-bottom: 1px dashed var(--et-line-soft);
+  padding: 8px 0;
+  border-bottom: 1px solid var(--et-line-soft);
 }
 
-.info-item span {
-  color: #8ca29d;
-  font-size: 10px;
+.info-item dt {
+  margin-bottom: 4px;
+  color: var(--et-muted);
+  font-size: 12px;
 }
 
-.info-item strong {
-  overflow: hidden;
-  color: #375650;
-  font-size: 11px;
-  font-weight: 650;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.info-item dd {
+  margin: 0;
+  color: var(--et-ink);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
 }
 
 .item-strip {
@@ -449,7 +392,7 @@ onMounted(() => {
   padding: 8px 9px;
   border: 1px solid var(--et-line-soft);
   border-radius: 9px;
-  background: #fbfdfc;
+  background: var(--et-surface-muted);
 }
 
 .item-card-icon {
@@ -458,8 +401,8 @@ onMounted(() => {
   height: 24px;
   place-items: center;
   border-radius: 7px;
-  background: #eef8f5;
-  color: #5f8b83;
+  background: var(--et-brand-50);
+  color: var(--et-muted);
   font-size: 12px;
 }
 
@@ -476,7 +419,7 @@ onMounted(() => {
 }
 
 .item-card-copy small {
-  color: #99aba7;
+  color: var(--et-muted);
   font-size: 8px;
 }
 
@@ -489,26 +432,25 @@ onMounted(() => {
 .evidence-panel {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding-left: 3px;
+  gap: 12px;
+  min-width: 0;
 }
 
 .evidence-card {
-  padding: 11px 12px;
-  border: 1px solid var(--et-line-soft);
-  border-radius: 11px;
-  background: #fbfdfc;
+  padding: 12px;
+  border: 1px solid var(--et-line);
+  border-radius: var(--et-radius);
+  background: var(--et-surface-muted);
 }
 
 .evidence-card.risk-evidence.pending {
-  border-color: #f3d2ab;
-  background: #fffbf4;
+  border-inline-start: 3px solid var(--et-warning);
+  background: var(--et-warning-soft);
 }
 
-.evidence-card.risk-evidence.done,
-.evidence-card.handover-evidence.done {
-  border-color: #c9e9df;
-  background: #f8fffc;
+.evidence-card.done {
+  border-color: var(--et-success-line);
+  background: var(--et-success-soft);
 }
 
 .evidence-head {
@@ -519,307 +461,237 @@ onMounted(() => {
 
 .evidence-icon {
   display: grid;
-  width: 27px;
-  height: 27px;
+  flex: 0 0 32px;
+  height: 32px;
   place-items: center;
-  border-radius: 8px;
-  background: #eef8f5;
-  color: #5f8f86;
-  font-size: 13px;
+  border-radius: 6px;
+  background: var(--et-white);
+  color: var(--et-muted);
+  font-size: 16px;
 }
 
 .risk-evidence.pending .evidence-icon {
-  background: #ffefd7;
-  color: #c3770b;
+  color: var(--et-warning);
 }
 
-.risk-evidence.done .evidence-icon,
-.handover-evidence.done .evidence-icon {
-  background: #def4ea;
-  color: #17835e;
+.evidence-card.done .evidence-icon {
+  color: var(--et-success);
 }
 
 .evidence-head > div {
-  display: flex;
-  flex-direction: column;
+  display: grid;
   gap: 2px;
 }
 
-.evidence-label {
-  color: #90a5a0;
-  font-size: 9px;
+.evidence-label,
+.evidence-detail,
+.evidence-note {
+  color: var(--et-muted);
+  font-size: 12px;
+  line-height: 1.55;
 }
 
 .evidence-head strong {
   color: var(--et-ink);
-  font-size: 12px;
+  font-size: 14px;
 }
 
-.evidence-state {
-  margin-left: auto;
-  color: #8ba29d;
-  font-family: "Cascadia Code", Consolas, monospace;
-  font-size: 8px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-}
-
-.risk-evidence.pending .evidence-state {
-  color: #bd7109;
-}
-
-.risk-evidence.done .evidence-state,
-.handover-evidence.done .evidence-state {
-  color: #1b8362;
+.evidence-detail,
+.evidence-note {
+  margin: 8px 0 0 40px;
 }
 
 .evidence-detail {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  margin: 8px 0 0 35px;
-  color: #839995;
-  font-size: 9px;
-  line-height: 1.5;
-}
-
-.evidence-note {
-  margin: 7px 0 0 35px;
-  color: #90a4a0;
-  font-size: 9px;
-  line-height: 1.55;
+  display: grid;
+  gap: 4px;
 }
 
 .risk-evidence.pending .evidence-note {
-  color: #a26b2d;
-}
-
-.evidence-note b {
-  color: #755738;
-  font-family: "Cascadia Code", Consolas, monospace;
-  font-size: 8px;
+  color: var(--et-warning);
 }
 
 .timeline-card {
-  padding: 18px 22px 10px;
+  padding: 20px 24px 16px;
+}
+
+.timeline-head,
+.timeline-heading,
+.event-code-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
 }
 
 .timeline-head {
-  display: flex;
-  align-items: flex-start;
   justify-content: space-between;
-  gap: 20px;
-  margin-bottom: 9px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
   padding-bottom: 12px;
-  border-bottom: 1px solid var(--et-line-soft);
+  border-bottom: 1px solid var(--et-line);
 }
 
-.timeline-head-copy .section-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 5px;
+.timeline-count,
+.event-code-toggle {
+  color: var(--et-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 
-.count-pill {
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: #eef8f5;
-  color: #198574;
-  font-family: "Cascadia Code", Consolas, monospace;
-  font-size: 9px;
-  font-weight: 600;
-}
-
-.timeline-head-copy .section-note {
-  margin: 0;
-  font-size: 10px;
-}
-
-.timeline-legend {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  flex: 0 0 auto;
-  color: #8ca29d;
-  font-size: 9px;
-  white-space: nowrap;
-}
-
-.timeline-legend > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.legend-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-}
-
-.legend-dot.transition {
-  background: #7c9a95;
-}
-
-.legend-dot.audit {
-  background: #d38a23;
-}
-
-.chain-lock {
-  padding: 3px 7px;
-  border-radius: 6px;
-  background: #f4f8f7;
-  color: #65827c;
+.event-code-toggle {
+  cursor: pointer;
 }
 
 .custody-timeline {
-  padding: 3px 0 0;
+  margin: 0;
+  padding: 0;
 }
 
 .custody-timeline :deep(.el-timeline-item) {
-  padding-bottom: 11px;
-}
-
-.custody-timeline :deep(.el-timeline-item:last-child) {
   padding-bottom: 0;
 }
 
 .custody-timeline :deep(.el-timeline-item__tail) {
-  left: 7px;
-  border-left: 1px solid #d9e8e5;
+  top: 12px;
+  left: 13px;
+  border-left: 1px solid var(--et-line);
 }
 
-.custody-timeline :deep(.el-timeline-item__node) {
-  background: transparent;
+.custody-timeline :deep(.el-timeline-item__dot) {
+  top: 12px;
+  left: 0;
   width: auto;
   height: auto;
+  background: transparent;
 }
 
 .custody-timeline :deep(.el-timeline-item__wrapper) {
   top: 0;
-  padding-left: 26px;
+  padding-left: 40px;
 }
 
 .event-dot {
   display: grid;
-  width: 15px;
-  height: 15px;
+  width: 27px;
+  height: 27px;
   place-items: center;
+  border: 1px solid var(--et-line);
   border-radius: 50%;
-  color: #fff;
-  box-shadow: 0 0 0 3px #f1f9f7;
-}
-
-.event-dot.neutral {
-  background: #7c9a95;
+  background: var(--et-white);
+  color: var(--et-brand-700);
 }
 
 .event-dot.success {
-  background: #1a8c67;
+  border-color: var(--et-success-line);
+  background: var(--et-success-soft);
+  color: var(--et-success);
 }
 
 .event-dot.warning {
-  background: #d5942e;
+  background: var(--et-warning-soft);
+  color: var(--et-warning);
 }
 
 .event-dot.danger {
-  background: #ca463b;
+  background: var(--et-red-soft);
+  color: var(--et-red);
 }
 
 .event-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 30px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 4px 16px;
+  padding: 12px;
+  border-bottom: 1px solid var(--et-line-soft);
 }
 
-.event-index {
-  flex: 0 0 auto;
-  color: #afbfbc;
-  font-size: 9px;
-}
-
-.event-main {
-  flex: 1;
-  min-width: 0;
+.event-latest {
+  border-bottom: 0;
+  border-radius: var(--et-radius);
+  background: var(--et-brand-50);
 }
 
 .event-title-line {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   flex-wrap: wrap;
-  gap: 6px;
-  line-height: 1.4;
+  gap: 4px 8px;
 }
 
 .event-title-line strong {
-  color: #23443e;
-  font-size: 11px;
-  font-weight: 700;
+  color: var(--et-ink);
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.5;
 }
 
-.event-code {
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: #f2f8f7;
-  color: #6c8983;
-  font-size: 8px;
-}
-
-.event-transition {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  color: #97aaa6;
-  font-size: 9px;
-}
-
-.event-transition .el-icon {
-  color: #b5c6c2;
-  font-size: 8px;
-}
-
-.event-meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  margin-top: 3px;
-  color: #9aaeaa;
-  font-size: 9px;
-  line-height: 1.45;
-}
-
-.event-meta > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.event-meta .el-icon {
-  font-size: 9px;
-}
-
-.event-meta > span:last-child:not(:first-child) {
-  overflow: hidden;
-  max-width: 720px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.event-meta,
+.event-time,
+.event-recent {
+  color: var(--et-muted);
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .event-time {
-  flex: 0 0 auto;
-  color: #8aa09b;
-  font-size: 9px;
+  padding-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.event-note,
+.event-data {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--et-ink-soft);
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.event-data {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 4px;
+  color: var(--et-muted);
+  font-size: 12px;
+}
+
+.event-data code {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--et-surface-muted);
 }
 
 @media (max-width: 1280px) {
   .overview-card {
     grid-template-columns: minmax(0, 1fr) 300px;
   }
-  .overview-pills {
-    display: none;
+}
+
+@media (max-width: 840px) {
+  .overview-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .overview-card,
+  .timeline-card {
+    padding: 16px 12px;
+  }
+
+  .info-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .custody-timeline :deep(.el-timeline-item__wrapper) {
+    padding-left: 32px;
+  }
+
+  .event-row {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px 8px;
   }
 }
 </style>

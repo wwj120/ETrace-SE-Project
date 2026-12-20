@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { orderApi } from '@/api'
 import type { CertificateDocument } from '@/types'
@@ -12,15 +12,6 @@ const certificate = ref<CertificateDocument | null>(null)
 const loading = ref(false)
 const iframeRef = ref<HTMLIFrameElement | null>(null)
 
-async function loadCertificate() {
-  loading.value = true
-  try {
-    certificate.value = await orderApi.issueCertificate(String(route.params.id))
-  } finally {
-    loading.value = false
-  }
-}
-
 function printCertificate() {
   const frame = iframeRef.value
   if (!frame?.contentWindow) return
@@ -28,20 +19,33 @@ function printCertificate() {
   frame.contentWindow.print()
 }
 
-onMounted(() => {
-  loadCertificate().catch(() => undefined)
-})
+watch(
+  () => route.params.id,
+  async (id, _, onCleanup) => {
+    let current = true
+    onCleanup(() => {
+      current = false
+    })
+    certificate.value = null
+    loading.value = true
+    try {
+      const document = await orderApi.getCertificate(String(id))
+      if (current) certificate.value = document
+    } catch {
+      // 统一错误横幅已由 Axios 拦截器展示
+    } finally {
+      if (current) loading.value = false
+    }
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
-  <div class="page-container certificate-page fade-up">
+  <div class="page-container certificate-page">
     <div class="certificate-heading">
       <div>
-        <span class="eyebrow">Certificate · W5</span>
         <h1 class="page-title">回收凭证预览</h1>
-        <p class="page-subtitle">
-          凭证 HTML 由后端在 <b>ReceivedByRecycler → Certified</b> 迁移时生成；此处仅渲染与打印，不修改监管链事件。
-        </p>
       </div>
       <div class="heading-actions">
         <el-button class="btn-soft" @click="router.back()">
@@ -65,7 +69,7 @@ onMounted(() => {
           </div>
           <span class="shell-note">
             <el-icon><Lock /></el-icon>
-            只读凭证 · 底部含 BR-10 教学演示声明
+            教学演示凭证
           </span>
         </div>
         <div class="frame-wrap">
@@ -104,20 +108,9 @@ onMounted(() => {
   font-size: 26px;
 }
 
-.certificate-heading .page-subtitle {
-  margin-top: 5px;
-  font-size: 12px;
-}
-
-.certificate-heading .page-subtitle b {
-  color: #56756e;
-  font-family: "Cascadia Code", Consolas, monospace;
-  font-size: 10px;
-}
-
 .certificate-shell {
   overflow: hidden;
-  background: #eef4f2;
+  background: var(--et-surface-muted);
 }
 
 .shell-toolbar {
@@ -126,7 +119,7 @@ onMounted(() => {
   justify-content: space-between;
   gap: 20px;
   padding: 11px 17px;
-  border-bottom: 1px solid rgba(213, 228, 224, 0.9);
+  border-bottom: 1px solid var(--et-line);
   background: #fff;
 }
 
@@ -142,9 +135,9 @@ onMounted(() => {
   gap: 5px;
   padding: 3px 8px;
   border-radius: 999px;
-  background: #e8f7f0;
-  color: #17825d;
-  font-family: "Cascadia Code", Consolas, monospace;
+  background: var(--et-success-soft);
+  color: var(--et-success);
+  font-family: var(--et-font-mono);
   font-size: 9px;
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -158,13 +151,13 @@ onMounted(() => {
 }
 
 .cert-no {
-  color: #2f5f57;
+  color: var(--et-ink-soft);
   font-size: 11px;
   font-weight: 700;
 }
 
 .cert-time {
-  color: #92a6a2;
+  color: var(--et-muted);
   font-size: 10px;
 }
 
@@ -172,12 +165,12 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: #899f9a;
+  color: var(--et-muted);
   font-size: 10px;
 }
 
 .shell-note .el-icon {
-  color: #7ab6ac;
+  color: var(--et-muted);
 }
 
 .frame-wrap {
@@ -185,13 +178,30 @@ onMounted(() => {
   min-height: 650px;
   max-height: 855px;
   overflow: hidden;
-  background: #eef4f2;
+  background: var(--et-surface-muted);
 }
 
 .certificate-frame {
   width: 100%;
   height: 100%;
   border: 0;
-  background: #eef4f2;
+  background: var(--et-surface-muted);
+}
+
+@media (max-width: 700px) {
+  .certificate-heading,
+  .shell-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .shell-meta {
+    flex-wrap: wrap;
+  }
+
+  .frame-wrap {
+    min-height: 480px;
+  }
 }
 </style>

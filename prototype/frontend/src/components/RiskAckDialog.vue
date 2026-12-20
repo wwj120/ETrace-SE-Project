@@ -34,6 +34,7 @@ function close() {
 }
 
 async function submit() {
+  if (submitting.value) return
   if (!method.value) {
     ElMessage.warning('请选择一种风险确认方式')
     return
@@ -43,7 +44,7 @@ async function submit() {
     const order = await orderApi.riskAck(props.orderId, method.value, 'v1.0')
     emit('submitted', order)
     emit('update:modelValue', false)
-    ElMessage.success('风险知情确认已完成，订单状态保持不变')
+    ElMessage.success('已记录风险确认')
   } catch {
     // 统一错误横幅已由 Axios 拦截器展示
   } finally {
@@ -55,21 +56,26 @@ async function submit() {
 <template>
   <el-dialog
     :model-value="modelValue"
-    width="620px"
+    width="560px"
+    transition="et-dialog"
     align-center
     append-to-body
     :close-on-click-modal="false"
+    :close-on-press-escape="!submitting"
+    :show-close="!submitting"
     class="risk-dialog"
     @update:model-value="emit('update:modelValue', $event)"
   >
-    <template #header>
+    <template #header="{ titleId }">
       <div class="dialog-head">
         <div class="dialog-icon"><el-icon><WarningFilled /></el-icon></div>
         <div>
-          <div class="dialog-kicker">RISK DISCLOSURE · {{ orderNo }}</div>
-          <h3>高风险含数据设备告知</h3>
+          <div class="dialog-meta">
+            <span>订单 <b class="mono">{{ orderNo }}</b></span>
+            <span>文案版本 v1.0</span>
+          </div>
+          <h3 :id="titleId">高风险含数据设备告知</h3>
         </div>
-        <span class="version-pill">文案版本 v1.0</span>
       </div>
     </template>
 
@@ -99,13 +105,13 @@ async function submit() {
         <input
           v-model="method"
           type="radio"
+          name="risk-ack-method"
           value="SELF_WIPE_DECLARED"
           data-testid="risk-method-self"
         />
         <span class="option-icon"><el-icon><Delete /></el-icon></span>
         <span class="option-copy">
           <strong>我已自行清除并声明</strong>
-          <small>SELF_WIPE_DECLARED · 居民侧完成数据清除</small>
         </span>
         <span class="radio-mark"></span>
       </label>
@@ -113,13 +119,14 @@ async function submit() {
         <input
           v-model="method"
           type="radio"
+          name="risk-ack-method"
           value="STATION_WIPE_REQUESTED"
           data-testid="risk-method-station"
         />
         <span class="option-icon"><el-icon><Tools /></el-icon></span>
         <span class="option-copy">
           <strong>请求到站后专业清除</strong>
-          <small>STATION_WIPE_REQUESTED · 教学演示流程</small>
+          <small>教学演示流程</small>
         </span>
         <span class="radio-mark"></span>
       </label>
@@ -128,8 +135,7 @@ async function submit() {
     <div class="ack-note">
       <el-icon><InfoFilled /></el-icon>
       <span>
-        确认后只追加一条 <b>RISK_ACKNOWLEDGED</b> 事件，<b>不会改变订单状态</b>。门禁将在后端
-        <b>OrderFSM → RiskGate</b> 迁移时统一校验。
+        监管链会记录确认方式和时间，订单状态保持不变。
       </span>
     </div>
 
@@ -143,7 +149,7 @@ async function submit() {
           data-testid="risk-submit"
           @click="submit"
         >
-          确认并继续
+          提交风险确认
         </el-button>
       </div>
     </template>
@@ -165,42 +171,35 @@ async function submit() {
   place-items: center;
   border-radius: 12px;
   background: #fff0d8;
-  color: #d27a0a;
+  color: var(--et-warning);
   font-size: 20px;
 }
 
-.dialog-kicker {
+.dialog-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
   margin-bottom: 4px;
-  color: #a9b8b5;
-  font-family: "Cascadia Code", Consolas, monospace;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  color: var(--et-muted);
+  font-size: 12px;
+}
+
+.dialog-meta b {
+  font-weight: 600;
 }
 
 .dialog-head h3 {
   margin: 0;
-  color: var(--et-green-950);
+  color: var(--et-brand-950);
   font-size: 19px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-}
-
-.version-pill {
-  margin-left: auto;
-  padding: 4px 9px;
-  border-radius: 999px;
-  background: #f2f8f7;
-  color: #6e8883;
-  font-size: 10px;
-  font-weight: 650;
+  font-weight: 700;
 }
 
 .disclosure {
   padding: 17px 18px;
   border: 1px solid #f1d9b5;
   border-radius: 13px;
-  background: linear-gradient(135deg, #fffaf2, #fff7eb);
+  background: var(--et-warning-soft);
 }
 
 .disclosure-lead {
@@ -247,7 +246,7 @@ async function submit() {
 }
 
 .ack-label span {
-  color: #d92d20;
+  color: var(--et-red);
 }
 
 .ack-options {
@@ -265,18 +264,24 @@ async function submit() {
   border-radius: 12px;
   background: #fff;
   cursor: pointer;
-  transition: all 0.18s ease;
+  transition: background-color var(--et-motion-fast) var(--et-motion-ease),
+    border-color var(--et-motion-fast) var(--et-motion-ease);
 }
 
 .ack-option:hover {
-  border-color: #aad9d2;
-  background: #f9fdfc;
+  border-color: var(--et-brand-200);
+  background: var(--et-brand-50);
+}
+
+.ack-option:has(input:focus-visible) {
+  outline: 2px solid var(--et-brand-700);
+  outline-offset: 3px;
 }
 
 .ack-option.selected {
-  border-color: var(--et-green-500);
-  background: #f2fbf8;
-  box-shadow: 0 0 0 3px rgba(18, 145, 136, 0.08);
+  border-color: var(--et-brand-500);
+  background: var(--et-brand-50);
+  box-shadow: 0 0 0 3px var(--et-brand-100);
 }
 
 .ack-option > input {
@@ -293,14 +298,14 @@ async function submit() {
   height: 36px;
   place-items: center;
   border-radius: 10px;
-  background: #f2f7f6;
-  color: #5f7d77;
+  background: var(--et-surface-muted);
+  color: var(--et-muted);
   font-size: 17px;
 }
 
 .ack-option.selected .option-icon {
-  background: #dff4ef;
-  color: #0f766e;
+  background: var(--et-brand-100);
+  color: var(--et-brand-700);
 }
 
 .option-copy {
@@ -308,6 +313,8 @@ async function submit() {
   flex: 1;
   flex-direction: column;
   gap: 3px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .option-copy strong {
@@ -316,8 +323,8 @@ async function submit() {
 }
 
 .option-copy small {
-  color: #8da19d;
-  font-family: "Cascadia Code", Consolas, monospace;
+  color: var(--et-muted);
+  font-family: var(--et-font-mono);
   font-size: 9px;
 }
 
@@ -327,14 +334,14 @@ async function submit() {
   width: 18px;
   height: 18px;
   place-items: center;
-  border: 1px solid #cbdcd8;
+  border: 1px solid var(--et-line);
   border-radius: 50%;
   background: #fff;
 }
 
 .ack-option.selected .radio-mark {
-  border-color: #0f766e;
-  background: #0f766e;
+  border-color: var(--et-brand-700);
+  background: var(--et-brand-700);
 }
 
 .ack-option.selected .radio-mark::after {
@@ -352,8 +359,8 @@ async function submit() {
   margin-top: 15px;
   padding: 10px 12px;
   border-radius: 9px;
-  background: #f4f8f7;
-  color: #728a85;
+  background: var(--et-surface-muted);
+  color: var(--et-muted);
   font-size: 10px;
   line-height: 1.65;
 }
@@ -361,13 +368,7 @@ async function submit() {
 .ack-note .el-icon {
   flex: 0 0 auto;
   margin-top: 2px;
-  color: #78b4aa;
-}
-
-.ack-note b {
-  color: #4e6d66;
-  font-family: "Cascadia Code", Consolas, monospace;
-  font-size: 9px;
+  color: var(--et-muted);
 }
 
 .dialog-footer {

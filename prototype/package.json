@@ -16,7 +16,7 @@
     "demo": "npm run build && npm run start",
     "capture": "node scripts/capture-screenshots.mjs",
     "diagrams": "node scripts/build-diagrams.mjs",
-    "verify": "npm --workspace frontend run typecheck && npm --workspace frontend run build"
+    "verify": "npm --workspace mock-server test && npm --workspace frontend run build"
   },
   "devDependencies": {
     "concurrently": "^9.1.2",

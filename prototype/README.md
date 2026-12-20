@@ -46,8 +46,8 @@ npm run demo
 
 - 打开 <http://127.0.0.1:8080>。
 - 开发：`npm run dev`（Vite `http://127.0.0.1:5173`，代理 `/api` 到 `8080`）。
-- 类型检查 + 生产构建：`npm run verify`。
-- 自动采图：先启动服务（另开一个终端），再执行 `npm run capture`（需要本机 Edge，可用 `EDGE_PATH` 指定路径；`fig-ui-02` 的 F12 证据图需手动用 DevTools 重拍）。
+- 回归测试、类型检查和生产构建：`npm run verify`。
+- 浏览器复测：启动演示服务后，在另一个终端执行 `npm run capture -- --check`。它会重置演示数据并验证门禁、凭证和监管链。加上 `--mobile` 可在 390 px 视口复测。直接执行 `npm run capture` 会重新生成桌面截图。需本机 Edge，可用 `EDGE_PATH` 指定浏览器路径。含 DevTools 的 `fig-ui-02` 仍需手动采集。
 - 演示数据在内存中，重启后端即重置；管理员可调用 `POST /api/demo/reset`。
 
 Windows 用户可直接双击 `start-demo.bat`。
@@ -74,6 +74,7 @@ Windows 用户可直接双击 `start-demo.bat`。
 - **隐私**：订单列表、详情、凭证均显示脱敏手机号。
 - **凭证**：`W5` 不再二次拼装业务数据，直接渲染后端返回的 HTML 并调用 `iframe.contentWindow.print()`；BR-10 声明位于凭证页脚红框。
 - **类型**：`src/types.ts` 与 DTO/状态/错误契约同构；`vue-tsc -b` 通过。
+- **字体与交互**：界面采用 Inter 和 Geist Mono，中文优先使用系统字体，应用随附 Noto Sans SC 作为后备。参见 [字体授权](frontend/public/font-licenses.txt)。筛选与监管链参考 [ReUI](https://reui.io/blocks/data-grid/filtering)，风险告知弹窗采用 [Transitions.dev](https://transitions.dev/library.html) 的开合节奏。
 
 ## 演示后端约定
 
@@ -96,12 +97,14 @@ Windows 用户可直接双击 `start-demo.bat`。
 
 ## 模型图
 
-成品在 `../assets/fig-uml-*.png`，源文件在 `../assets/diagrams/source/*.puml`。重新导出需 Java + Graphviz + PlantUML jar：
+成品在 `../assets/fig-uml-*.png`，源文件在 `../assets/diagrams/source/*.puml`。在 `prototype/` 下重新导出需 Java、PlantUML jar 和 Graphviz。若 Java 无法找到 Graphviz，可设置 `GRAPHVIZ_DOT`。
 
 ```powershell
-$env:GRAPHVIZ_DOT = 'C:\Program Files\Graphviz\bin\dot.exe'
-java -jar plantuml.jar -tpng -charset UTF-8 -o ..\assets ..\assets\diagrams\source\*.puml
+$env:PLANTUML_JAR = 'C:\tools\plantuml.jar'
+npm run diagrams
 ```
+
+可用 `npm run diagrams -- <输出目录>` 导出到其他目录。
 
 ## 已知边界
 

@@ -27,11 +27,11 @@
 | `fig-uml-06-er.png` | 2490×1846 | 10 个实体与基数关系，含只追加约束说明 |
 | `fig-uml-07-deploy.png` | 2146×789 | 浏览器 → 分层单体:8080 → MySQL 8 + 凭证文件存储 |
 
-PlantUML 源文件位于 `assets/diagrams/source/`。重新导出（需 Java、Graphviz `dot`、PlantUML jar）：
+PlantUML 源文件位于 `assets/diagrams/source/`。进入 `prototype/` 后可用 Java、Graphviz 和 PlantUML jar 重新导出。
 
 ```powershell
-$env:GRAPHVIZ_DOT = 'C:\Program Files\Graphviz\bin\dot.exe'
-java -jar plantuml.jar -tpng -charset UTF-8 -o assets assets/diagrams/source/*.puml
+$env:PLANTUML_JAR = 'C:\tools\plantuml.jar'
+npm run diagrams
 ```
 
 ## 3 说明

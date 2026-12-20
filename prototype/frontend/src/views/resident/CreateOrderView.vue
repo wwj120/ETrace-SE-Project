@@ -4,14 +4,14 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { orderApi } from '@/api'
 import { useMetaStore } from '@/stores/meta'
-import type { Category, Slot } from '@/types'
+import type { Category } from '@/types'
 import { RISK_LABELS } from '@/utils/format'
 
 const router = useRouter()
 const metaStore = useMetaStore()
 
 const submitting = ref(false)
-const itemSeed = ref(2)
+const itemSeed = ref(3)
 
 const form = reactive({
   zoneId: '',
@@ -34,7 +34,6 @@ const zoneSlots = computed(() =>
 )
 
 const dateOptions = computed(() => {
-  if (!form.zoneId) return []
   return [...new Set(zoneSlots.value.map((slot) => slot.slotDate))].sort()
 })
 
@@ -45,28 +44,29 @@ const slotOptions = computed(() => {
     .sort((a, b) => a.startTime.localeCompare(b.startTime))
 })
 
-watch(
-  () => form.zoneId,
-  () => {
-    if (!form.zoneId) return
-    if (!dateOptions.value.includes(form.slotDate)) {
-      form.slotDate = dateOptions.value[0] ?? ''
-      form.slotCode = ''
-    }
-    if (!slotOptions.value.some((slot) => slot.slotCode === form.slotCode)) {
-      form.slotCode = ''
-    }
-  },
-)
+const calendarMonth = computed(() => {
+  const first = dateOptions.value[0]
+  if (!first || !dateOptions.value.every((date) => date.slice(0, 7) === first.slice(0, 7))) return ''
+  return `${first.slice(0, 4)} 年 ${Number(first.slice(5, 7))} 月`
+})
 
-watch(
-  () => form.slotDate,
-  () => {
-    if (!slotOptions.value.some((slot) => slot.slotCode === form.slotCode)) {
-      form.slotCode = ''
-    }
-  },
-)
+const weekday = new Intl.DateTimeFormat('zh-CN', { weekday: 'short' })
+const days = computed(() => dateOptions.value.map((date) => ({
+  date,
+  label: weekday.format(new Date(date + 'T00:00:00')),
+  available: zoneSlots.value.some((slot) => slot.slotDate === date && slot.remaining > 0),
+})))
+
+watch([() => form.zoneId, days], () => {
+  if (!form.zoneId || days.value.some((day) => day.date === form.slotDate && day.available)) return
+  form.slotDate = days.value.find((day) => day.available)?.date ?? ''
+})
+
+watch(slotOptions, (slots) => {
+  if (!slots.some((slot) => slot.slotCode === form.slotCode && slot.remaining > 0)) {
+    form.slotCode = ''
+  }
+})
 
 const selectedZone = computed(() => zones.value.find((zone) => zone.id === form.zoneId))
 const selectedSlot = computed(() => slotOptions.value.find((slot) => slot.slotCode === form.slotCode))
@@ -84,18 +84,29 @@ const hasHighRisk = computed(() =>
   selectedItems.value.some((item) => item.category.riskLevel === 'HIGH'),
 )
 const totalQuantity = computed(() =>
-  selectedItems.value.reduce((total, item) => total + item.quantity, 0),
+  selectedItems.value.reduce((total, item) => total + (item.quantity || 0), 0),
 )
 
-const zoneReady = computed(() => Boolean(form.zoneId))
+const zoneReady = computed(() => Boolean(selectedZone.value && form.slotDate))
+const trimmedAddress = computed(() => form.addressText.trim())
+const validPhone = computed(() => /^1\d{10}$/.test(form.phone))
+const orderItems = computed(() =>
+  form.items
+    .filter((row) => row.categoryId && row.quantity > 0)
+    .map((row) => ({ categoryId: row.categoryId, quantity: row.quantity })),
+)
+const hasForbiddenItems = computed(() =>
+  selectedItems.value.some((row) => row.quantity > 0 && row.category.riskLevel === 'FORBIDDEN'),
+)
+const formSections = computed(() => [
+  Boolean(selectedZone.value && selectedSlot.value && selectedSlot.value.remaining > 0),
+  Boolean(trimmedAddress.value && validPhone.value),
+  orderItems.value.length > 0 && orderItems.value.length === selectedItems.value.length && !hasForbiddenItems.value,
+])
+const completedSections = computed(() => formSections.value.filter(Boolean).length)
 
 function categoryLabel(category: Category): string {
   return `${category.name} [${RISK_LABELS[category.riskLevel]}]`
-}
-
-function slotLabel(slot: Slot): string {
-  const remaining = slot.remaining <= 0 ? '已满' : `余${slot.remaining}`
-  return `${slot.slotCode}（${remaining}）`
 }
 
 function isCategoryDisabled(category: Category, rowIndex: number): boolean {
@@ -119,54 +130,51 @@ function fillDemoData() {
     ElMessage.warning('演示数据尚未加载，请稍后再试')
     return
   }
-  const dates = [...new Set(meta.value?.slots.filter((slot) => slot.zoneId === zone.id).map((slot) => slot.slotDate) ?? [])].sort()
-  const date = dates[0] ?? ''
-  const slots = (meta.value?.slots ?? []).filter(
-    (slot) => slot.zoneId === zone.id && slot.slotDate === date,
-  )
-  const slot = slots.find((item) => item.remaining > 0) ?? slots[0]
+  const slot = meta.value?.slots.find((item) => item.zoneId === zone.id && item.remaining > 0)
+  if (!slot) {
+    ElMessage.warning('当前演示服务区已约满，请选择其他服务区')
+    return
+  }
   const phone = categories.value.find((item) => item.code === 'PHONE')
   const appliance = categories.value.find((item) => item.code === 'APPLIANCE')
 
   form.zoneId = zone.id
-  form.slotDate = date
-  form.slotCode = slot?.slotCode ?? ''
+  form.slotDate = slot.slotDate
+  form.slotCode = slot.slotCode
   form.addressText = '山东省济南市历下区泉城路 88 号 3 单元 502'
   form.phone = '13812345678'
   form.items = [
     { key: itemSeed.value++, categoryId: phone?.id ?? '', quantity: 1 },
     { key: itemSeed.value++, categoryId: appliance?.id ?? '', quantity: 1 },
   ]
-  ElMessage.success('已填入主路径演示数据，可直接提交')
 }
 
 function validate(): boolean {
   if (!form.zoneId) {
-    ElMessage.warning('请先选择服务区（BR-11 必填）')
+    ElMessage.warning('请先选择服务区')
     return false
   }
-  if (!form.slotDate || !form.slotCode) {
+  if (!selectedSlot.value || selectedSlot.value.remaining <= 0) {
     ElMessage.warning('请选择预约日期与时段')
     return false
   }
-  if (!form.addressText.trim()) {
+  if (!trimmedAddress.value) {
     ElMessage.warning('请填写上门地址')
     return false
   }
-  if (!/^1\d{10}$/.test(form.phone)) {
+  if (!validPhone.value) {
     ElMessage.warning('请填写 11 位手机号（演示数据）')
     return false
   }
-  const validItems = form.items.filter((row) => row.categoryId && row.quantity > 0)
-  if (validItems.length === 0) {
+  if (selectedItems.value.some((item) => !item.quantity)) {
+    ElMessage.warning('请填写已选品类的数量')
+    return false
+  }
+  if (orderItems.value.length === 0) {
     ElMessage.warning('至少选择一个回收品类')
     return false
   }
-  const forbidden = validItems.some((row) => {
-    const category = categories.value.find((item) => item.id === row.categoryId)
-    return category?.riskLevel === 'FORBIDDEN'
-  })
-  if (forbidden) {
+  if (hasForbiddenItems.value) {
     ElMessage.warning('禁收品类不能提交预约')
     return false
   }
@@ -174,22 +182,18 @@ function validate(): boolean {
 }
 
 async function submit() {
-  if (!validate()) return
+  if (submitting.value || !validate()) return
   submitting.value = true
   try {
     const order = await orderApi.create({
       zoneId: form.zoneId,
       slotDate: form.slotDate,
       slotCode: form.slotCode,
-      addressText: form.addressText.trim(),
+      addressText: trimmedAddress.value,
       phone: form.phone,
-      items: form.items
-        .filter((row) => row.categoryId && row.quantity > 0)
-        .map((row) => ({ categoryId: row.categoryId, quantity: row.quantity })),
+      items: orderItems.value,
     })
-    await metaStore.load(true)
-    ElMessage.success(`预约创建成功：${order.orderNo}`)
-    router.push({ name: 'resident-orders', query: { created: order.orderNo } })
+    await router.push({ name: 'resident-orders', query: { created: order.orderNo } })
   } catch {
     // 统一错误横幅已由 Axios 拦截器展示
   } finally {
@@ -198,25 +202,20 @@ async function submit() {
 }
 
 onMounted(() => {
-  metaStore.load().catch(() => undefined)
+  metaStore.load(true).catch(() => undefined)
 })
 </script>
 
 <template>
-  <div class="page-container fade-up">
-    <div class="page-heading compact">
+  <div class="page-container">
+    <div class="page-heading compact booking-heading">
       <div>
-        <span class="eyebrow">Resident · New Pickup</span>
-        <h1 class="page-title">新建上门回收预约</h1>
-        <p class="page-subtitle">
-          选择服务区与时段，让我们安排回收员上门核验。含数据设备会在派单后触发风险知情确认。
-        </p>
+        <h1 class="page-title">预约上门回收</h1>
       </div>
       <div class="heading-actions">
-        <span class="route-badge">6 步主路径 · 第 1 步</span>
         <el-button class="btn-soft" data-testid="fill-demo" @click="fillDemoData">
           <el-icon><MagicStick /></el-icon>
-          演示数据填充
+          填入示例
         </el-button>
       </div>
     </div>
@@ -224,87 +223,86 @@ onMounted(() => {
     <div class="create-grid">
       <section class="surface surface-pad form-card">
         <div class="step-head">
-          <div class="step-number">01</div>
+          <span class="step-number" :class="{ complete: formSections[0] }" aria-hidden="true">
+            <el-icon v-if="formSections[0]"><CircleCheck /></el-icon>
+            <template v-else>1</template>
+          </span>
           <div>
             <h2 class="section-title">服务区与时段</h2>
-            <p class="section-note">BR-11：必须显式选择服务区；系统以所选服务区校验时段容量。</p>
           </div>
-          <span class="required-badge">必填</span>
         </div>
 
-        <div class="field-row single">
-          <label class="field-label" for="zone">
-            服务区 <span class="required">*</span>
-          </label>
-          <el-select
-            id="zone"
-            v-model="form.zoneId"
-            data-testid="zone-select"
-            size="large"
-            placeholder="请选择服务区（必填，不选不可提交）"
-            class="full-width"
+        <div class="booking-choice" role="group" aria-label="服务区" data-testid="zone-select">
+          <button
+            v-for="zone in zones"
+            :key="zone.id"
+            type="button"
+            class="choice zone"
+            :aria-pressed="form.zoneId === zone.id"
+            @click="form.zoneId = zone.id"
           >
-            <template #prefix><el-icon><Location /></el-icon></template>
-            <el-option
-              v-for="zone in zones"
-              :key="zone.id"
-              :label="zone.name"
-              :value="zone.id"
-            >
-              <div class="zone-option">
-                <span>{{ zone.name }}</span>
-                <small>{{ zone.description }}</small>
-              </div>
-            </el-option>
-          </el-select>
+            <el-icon><Location /></el-icon>
+            <span>{{ zone.name }}<small v-if="zone.description">{{ zone.description }}</small></span>
+            <el-icon v-if="form.zoneId === zone.id" class="zone-check"><CircleCheckFilled /></el-icon>
+          </button>
         </div>
 
-        <div class="field-row two">
-          <div>
-            <label class="field-label" for="slot-date">预约日期 <span class="required">*</span></label>
-            <el-select
-              id="slot-date"
-              v-model="form.slotDate"
-              data-testid="date-select"
-              size="large"
-              placeholder="请先选择服务区"
-              class="full-width"
-              :disabled="!form.zoneId"
-            >
-              <template #prefix><el-icon><Calendar /></el-icon></template>
-              <el-option v-for="date in dateOptions" :key="date" :label="date" :value="date" />
-            </el-select>
+        <div v-if="days.length" class="date-group">
+          <div class="date-heading field-label">
+            预约日期
+            <span>{{ calendarMonth }}</span>
           </div>
-          <div>
-            <label class="field-label" for="slot-code">上门时段 <span class="required">*</span></label>
-            <el-select
-              id="slot-code"
-              v-model="form.slotCode"
-              data-testid="slot-select"
-              size="large"
-              placeholder="请选择时段"
-              class="full-width"
-              :disabled="!form.slotDate"
+          <div class="days" role="group" aria-label="预约日期" data-testid="date-select">
+            <button
+              v-for="day in days"
+              :key="day.date"
+              type="button"
+              class="choice day"
+              :aria-label="day.date + ' ' + day.label + (day.available ? '' : ' 已满')"
+              :aria-pressed="form.slotDate === day.date"
+              :disabled="!form.zoneId || !day.available"
+              @click="form.slotDate = day.date"
             >
-              <template #prefix><el-icon><Clock /></el-icon></template>
-              <el-option
-                v-for="slot in slotOptions"
-                :key="slot.id"
-                :label="slotLabel(slot)"
-                :value="slot.slotCode"
-                :disabled="slot.remaining <= 0"
-              />
-            </el-select>
+              <small>{{ day.available ? day.label : '已满' }}</small>
+              <time :datetime="day.date" :class="{ 'day-number': calendarMonth }">
+                {{ calendarMonth ? day.date.slice(8) : day.date.slice(5).replace('-', '/') }}
+              </time>
+            </button>
           </div>
         </div>
+
+        <div v-if="slotOptions.length" class="slot-group">
+          <span class="field-label">上门时段</span>
+          <div class="booking-choice" role="group" aria-label="上门时段" data-testid="slot-select">
+            <button
+              v-for="slot in slotOptions"
+              :key="slot.id"
+              type="button"
+              class="choice slot"
+              :disabled="slot.remaining <= 0"
+              :aria-pressed="form.slotCode === slot.slotCode"
+              @click="form.slotCode = slot.slotCode"
+            >
+              {{ slot.slotCode }}
+              <small>{{ slot.remaining > 0 ? '余 ' + slot.remaining + ' 个名额' : '已满' }}</small>
+            </button>
+          </div>
+        </div>
+        <p v-else class="section-note" role="status">
+          {{ metaStore.loading ? '正在加载可约时段…' : !zones.length ? '暂无可选服务区' :
+            !form.zoneId ? '先选服务区，再选日期和上门时段。' : '该服务区暂无可约时段，请切换服务区。' }}
+        </p>
 
         <div class="section-separator"></div>
 
         <div class="step-head">
-          <div class="step-number">02</div>
+          <span class="step-number" :class="{ complete: formSections[1] }" aria-hidden="true">
+            <el-icon v-if="formSections[1]"><CircleCheck /></el-icon>
+            <template v-else>2</template>
+          </span>
           <div>
             <h2 class="section-title">上门信息</h2>
-            <p class="section-note">地址仅作为上门备注，不参与服务区判定；手机号在列表与详情中自动脱敏。</p>
+            <p class="section-note">订单中仅显示手机号的前 3 位和后 4 位。</p>
           </div>
         </div>
 
@@ -326,6 +324,7 @@ onMounted(() => {
             <label class="field-label" for="phone">联系电话 <span class="required">*</span></label>
             <el-input
               id="phone"
+              inputmode="tel"
               v-model="form.phone"
               data-testid="phone-input"
               size="large"
@@ -340,10 +339,12 @@ onMounted(() => {
         <div class="section-separator"></div>
 
         <div class="step-head">
-          <div class="step-number">03</div>
+          <span class="step-number" :class="{ complete: formSections[2] }" aria-hidden="true">
+            <el-icon v-if="formSections[2]"><CircleCheck /></el-icon>
+            <template v-else>3</template>
+          </span>
           <div>
             <h2 class="section-title">品类明细</h2>
-            <p class="section-note">可动态增删品类；高风险品类将在派单后要求居民完成知情确认。</p>
           </div>
         </div>
 
@@ -352,6 +353,7 @@ onMounted(() => {
             <span class="item-index mono">{{ String(index + 1).padStart(2, '0') }}</span>
             <el-select
               v-model="row.categoryId"
+              :aria-label="'回收品类 ' + (index + 1)"
               :data-testid="`category-select-${index}`"
               size="large"
               placeholder="选择回收品类"
@@ -367,6 +369,8 @@ onMounted(() => {
             </el-select>
             <el-input-number
               v-model="row.quantity"
+              :aria-label="'数量 ' + (index + 1)"
+              :precision="0"
               :data-testid="`quantity-input-${index}`"
               :min="1"
               :max="20"
@@ -392,9 +396,11 @@ onMounted(() => {
         </button>
 
         <div class="form-footer">
-          <div class="form-hint">
-            <el-icon><Lock /></el-icon>
-            <span>提交后订单直接进入 <b>Scheduled</b>（没有 Created 中间态）</span>
+          <div class="form-progress" role="status">
+            <span data-testid="booking-progress">已填写 {{ completedSections }} / {{ formSections.length }} 项</span>
+            <div class="progress-markers" aria-hidden="true">
+              <span v-for="(complete, index) in formSections" :key="index" :class="{ complete }"></span>
+            </div>
           </div>
           <el-button
             type="primary"
@@ -410,14 +416,18 @@ onMounted(() => {
         </div>
       </section>
 
-      <aside class="side-column">
-        <section class="surface surface-pad summary-card">
-          <div class="section-head">
+      <aside>
+        <section class="surface surface-pad booking-preview">
+          <div class="preview-head">
             <div>
-              <span class="section-kicker">Live Preview</span>
               <h2 class="section-title">本次预约</h2>
+              <strong>{{ selectedSlot?.slotCode || '待选择时段' }}</strong>
+              <span v-if="form.slotDate">{{ form.slotDate }}</span>
             </div>
-            <span class="preview-pill">实时预览</span>
+            <span class="progress-ring" :style="{ '--progress': completedSections / formSections.length }"
+              :aria-label="`已填写 ${completedSections} 项，共 ${formSections.length} 项`" role="img">
+              <span>{{ completedSections }} / {{ formSections.length }}</span>
+            </span>
           </div>
 
           <div class="preview-block">
@@ -428,13 +438,7 @@ onMounted(() => {
               </span>
             </div>
             <div class="preview-row">
-              <span class="preview-label">预约时段</span>
-              <span class="preview-value" :class="{ empty: !selectedSlot }">
-                {{ form.slotDate || '—' }} {{ selectedSlot?.slotCode ?? '' }}
-              </span>
-            </div>
-            <div class="preview-row">
-              <span class="preview-label">可达容量</span>
+              <span class="preview-label">时段名额</span>
               <span v-if="selectedSlot" class="capacity-text">
                 余 {{ selectedSlot.remaining }} / {{ selectedSlot.capacity }}
               </span>
@@ -472,69 +476,28 @@ onMounted(() => {
             </div>
           </div>
 
-          <div class="gate-note" :class="{ active: hasHighRisk }">
+          <div v-if="hasHighRisk" class="gate-note">
             <div class="gate-icon">
               <el-icon><WarningFilled /></el-icon>
             </div>
             <div>
-              <strong>{{ hasHighRisk ? '已选中高风险含数据设备' : '风险门禁提示' }}</strong>
-              <p v-if="hasHighRisk">
-                派单后需先完成风险知情确认；否则回收员点击“揽收完成”时，后端 RiskGate 将返回
-                <b>409 RISK_GATE_BLOCKED</b>。
-              </p>
-              <p v-else>
-                选择手机、笔记本等高风险品类后，系统将提示居民完成数据残留风险确认。
-              </p>
+              <strong>含有个人数据的设备</strong>
+              <p>派单后请完成风险确认，回收员才能揽收。</p>
             </div>
           </div>
 
           <div class="preview-status">
             <span class="status-dot"></span>
-            提交后状态：<b>Scheduled · 待派单</b>
+            提交后等待管理员派单
           </div>
         </section>
 
-        <section class="surface surface-pad next-card">
-          <span class="section-kicker">After Submit</span>
-          <h2 class="section-title">提交之后会发生什么？</h2>
-          <ol class="next-steps">
-            <li>
-              <span class="next-num">02</span>
-              <div><strong>管理员派单</strong><small>选择 collector1，状态变为 Assigned</small></div>
-            </li>
-            <li>
-              <span class="next-num">03</span>
-              <div><strong>居民确认现场交接</strong><small>写入 residentConfirmedAt</small></div>
-            </li>
-            <li>
-              <span class="next-num">04</span>
-              <div><strong>高风险知情确认</strong><small>版本 v1.0，写入追加事件</small></div>
-            </li>
-            <li>
-              <span class="next-num">05</span>
-              <div><strong>回收员揽收</strong><small>后端校验通过后进入 Collected</small></div>
-            </li>
-          </ol>
-        </section>
       </aside>
     </div>
   </div>
 </template>
 
 <style scoped>
-.route-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 6px 11px;
-  border: 1px solid #d2e8e3;
-  border-radius: 999px;
-  background: #f4fbf9;
-  color: #168173;
-  font-size: 11px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
 .create-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.6fr) minmax(360px, 0.78fr);
@@ -559,29 +522,28 @@ onMounted(() => {
 
 .step-number {
   display: grid;
-  width: 34px;
-  height: 34px;
+  flex: 0 0 32px;
+  height: 32px;
   place-items: center;
-  border: 1px solid #cfe8e3;
-  border-radius: 10px;
-  background: #f0faf7;
-  color: #0f766e;
-  font-family: "Cascadia Code", Consolas, monospace;
-  font-size: 11px;
-  font-weight: 700;
+  border: 1px solid var(--et-line);
+  border-radius: 8px;
+  background: var(--et-brand-50);
+  color: var(--et-brand-700);
+  font-family: var(--et-font-mono);
+  font-size: 13px;
+  font-weight: 600;
+  transition: color var(--et-motion-fast) var(--et-motion-ease),
+    background-color var(--et-motion-fast) var(--et-motion-ease);
+}
+
+.step-number.complete {
+  background: var(--et-success-soft);
+  color: var(--et-success);
+  font-size: 17px;
 }
 
 .required {
-  color: #d92d20;
-}
-
-.required-badge {
-  padding: 3px 8px;
-  border-radius: 6px;
-  background: #fff5e8;
-  color: #b15c03;
-  font-size: 10px;
-  font-weight: 700;
+  color: var(--et-red);
 }
 
 .field-row {
@@ -591,10 +553,6 @@ onMounted(() => {
 
 .field-row.two {
   grid-template-columns: 1fr 1fr;
-}
-
-.field-row.single {
-  margin-bottom: 15px;
 }
 
 .field-label {
@@ -613,17 +571,174 @@ onMounted(() => {
   width: 100%;
 }
 
-.zone-option {
-  display: flex;
-  width: 100%;
+.booking-heading {
+  flex-direction: row;
   align-items: center;
-  justify-content: space-between;
-  gap: 20px;
 }
 
-.zone-option small {
-  color: #9aada9;
-  font-size: 11px;
+.booking-choice,
+.days {
+  display: grid;
+  gap: 8px;
+}
+
+.booking-choice {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+}
+
+.date-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.date-heading span {
+  color: var(--et-muted);
+  font-weight: 500;
+}
+
+.day-number {
+  font-size: 16px;
+}
+
+.days {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  padding: 5px;
+  border-radius: 16px;
+  background: var(--et-data-muted);
+  box-shadow: var(--et-inset);
+}
+
+.date-group,
+.slot-group {
+  margin-top: 16px;
+}
+
+.choice {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-direction: column;
+  min-width: 0;
+  padding: 9px 4px;
+  background: var(--et-white);
+  border: 1px solid var(--et-line);
+  border-radius: 12px;
+  color: var(--et-ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background var(--et-motion-fast), border-color var(--et-motion-fast);
+}
+
+.choice small {
+  display: block;
+  color: var(--et-muted);
+  font-size: 12px;
+  font-weight: 450;
+}
+
+.choice:hover:enabled {
+  border-color: var(--et-brand-500);
+}
+
+.choice[aria-pressed="true"] {
+  border-color: var(--et-brand-600);
+  background: var(--et-brand-50);
+  color: var(--et-brand-800);
+}
+
+.choice:disabled {
+  color: var(--et-muted);
+  cursor: not-allowed;
+  opacity: 0.76;
+}
+
+.zone {
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 8px;
+  text-align: left;
+  padding: 12px;
+}
+
+.zone-check {
+  margin-left: auto;
+}
+
+.day {
+  border-color: transparent;
+  background: transparent;
+}
+
+.day[aria-pressed="true"] {
+  color: white;
+  background: var(--et-ink);
+  border-color: var(--et-ink);
+  box-shadow: var(--et-raised);
+}
+
+.day:disabled {
+  opacity: 1;
+}
+
+.day[aria-pressed="true"] small {
+  color: var(--et-sky);
+}
+
+.slot-group .booking-choice {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 126px), 1fr));
+}
+
+@media (min-width: 921px) and (min-height: 760px) {
+  .create-grid aside {
+    position: sticky;
+    top: 90px;
+  }
+}
+
+.booking-preview {
+  overflow: hidden;
+}
+
+.preview-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin: -24px -24px 16px;
+  background: var(--et-sky);
+  padding: 22px 24px;
+}
+
+.preview-head h2 {
+  font-size: 14px;
+  font-weight: 550;
+}
+
+.preview-head strong {
+  display: block;
+  font-size: 26px;
+  margin: 4px 0;
+  letter-spacing: -0.03em;
+}
+
+.progress-ring {
+  flex: 0 0 72px;
+  height: 72px;
+  border-radius: 50%;
+  padding: 6px;
+  background: conic-gradient(var(--et-ink) calc(var(--progress) * 1turn), #ffffff80 0);
+}
+
+.progress-ring span {
+  display: grid;
+  height: 100%;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--et-sky);
+  font-weight: 650;
 }
 
 .section-separator {
@@ -646,8 +761,8 @@ onMounted(() => {
 
 .item-index {
   width: 24px;
-  color: #a0b6b1;
-  font-size: 10px;
+  color: var(--et-muted);
+  font-size: 12px;
 }
 
 .item-category {
@@ -660,7 +775,7 @@ onMounted(() => {
 
 .item-quantity :deep(.el-input-number__decrease),
 .item-quantity :deep(.el-input-number__increase) {
-  background: #f4faf8;
+  background: var(--et-surface-muted);
 }
 
 .remove-row {
@@ -671,7 +786,7 @@ onMounted(() => {
   border: 0;
   border-radius: 9px;
   background: transparent;
-  color: #a8bbb7;
+  color: var(--et-muted);
   cursor: pointer;
   font-size: 18px;
   transition: all 0.18s ease;
@@ -693,10 +808,10 @@ onMounted(() => {
   gap: 7px;
   margin-top: 11px;
   padding: 8px 13px;
-  border: 1px dashed #b9dcd6;
+  border: 1px dashed var(--et-brand-200);
   border-radius: 9px;
-  background: #f8fcfb;
-  color: var(--et-green-700);
+  background: var(--et-brand-50);
+  color: var(--et-brand-700);
   cursor: pointer;
   font-size: 12px;
   font-weight: 650;
@@ -704,72 +819,47 @@ onMounted(() => {
 }
 
 .add-row:hover {
-  border-color: var(--et-green-500);
-  background: #eefaf7;
+  border-color: var(--et-brand-500);
+  background: var(--et-brand-50);
 }
 
 .form-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
-  margin-top: 22px;
-  padding-top: 18px;
+  gap: 16px;
+  margin-top: 24px;
+  padding-top: 16px;
   border-top: 1px solid var(--et-line-soft);
 }
 
-.form-hint {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  color: #829793;
-  font-size: 11px;
+.form-progress {
+  display: grid;
+  gap: 8px;
+  color: var(--et-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 
-.form-hint .el-icon {
-  color: #84bdb3;
+.progress-markers {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
 }
 
-.form-hint b {
-  color: #48746c;
-  font-weight: 700;
+.progress-markers > span {
+  height: 4px;
+  border-radius: 4px;
+  background: var(--et-line);
+  transition: background-color var(--et-motion-fast) var(--et-motion-ease);
 }
 
-.side-column {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.summary-card {
-  position: relative;
-  overflow: hidden;
-}
-
-.summary-card::before {
-  content: "";
-  position: absolute;
-  right: -80px;
-  top: -80px;
-  width: 190px;
-  height: 190px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(32, 169, 156, 0.12), transparent 66%);
-  pointer-events: none;
-}
-
-.preview-pill {
-  padding: 3px 8px;
-  border-radius: 999px;
-  background: #edf9f6;
-  color: #1b8a79;
-  font-size: 10px;
-  font-weight: 700;
+.progress-markers > span.complete {
+  background: var(--et-brand-600);
 }
 
 .preview-block {
-  padding: 4px 0 2px;
-  border-top: 1px solid var(--et-line-soft);
+  padding: 4px 0 12px;
   border-bottom: 1px solid var(--et-line-soft);
 }
 
@@ -783,7 +873,7 @@ onMounted(() => {
 
 .preview-label {
   color: var(--et-muted);
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .preview-value {
@@ -795,20 +885,21 @@ onMounted(() => {
 
 .preview-value.empty,
 .preview-address p.empty {
-  color: #a6b8b4;
+  color: var(--et-muted);
   font-weight: 500;
 }
 
 .capacity-text {
   padding: 2px 7px;
   border-radius: 6px;
-  background: #effaf5;
-  color: #16815b;
-  font-size: 11px;
+  background: var(--et-brand-50);
+  color: var(--et-ink-soft);
+  font-size: 13px;
   font-weight: 700;
 }
 
 .preview-address {
+  overflow-wrap: anywhere;
   padding-top: 7px;
 }
 
@@ -828,8 +919,8 @@ onMounted(() => {
   display: flex;
   justify-content: space-between;
   margin-bottom: 8px;
-  color: #8ba09c;
-  font-size: 10px;
+  color: var(--et-muted);
+  font-size: 12px;
   font-weight: 650;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -862,7 +953,7 @@ onMounted(() => {
   align-items: center;
   gap: 7px;
   padding: 8px 0;
-  color: #a1b4b0;
+  color: var(--et-muted);
   font-size: 12px;
 }
 
@@ -876,11 +967,6 @@ onMounted(() => {
   background: #fffaf2;
 }
 
-.gate-note.active {
-  border-color: #f3cba9;
-  background: #fff6ed;
-}
-
 .gate-icon {
   display: grid;
   flex: 0 0 auto;
@@ -889,7 +975,7 @@ onMounted(() => {
   place-items: center;
   border-radius: 8px;
   background: #ffedcf;
-  color: #c27609;
+  color: var(--et-warning);
   font-size: 14px;
 }
 
@@ -897,19 +983,14 @@ onMounted(() => {
   display: block;
   margin: 1px 0 4px;
   color: #915008;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .gate-note p {
   margin: 0;
-  color: #a26b2d;
-  font-size: 10px;
+  color: var(--et-warning);
+  font-size: 12px;
   line-height: 1.6;
-}
-
-.gate-note p b {
-  font-family: "Cascadia Code", Consolas, monospace;
-  font-size: 9px;
 }
 
 .preview-status {
@@ -919,66 +1000,15 @@ onMounted(() => {
   margin-top: 14px;
   padding-top: 12px;
   border-top: 1px solid var(--et-line-soft);
-  color: #8da29e;
-  font-size: 10px;
-}
-
-.preview-status b {
-  color: #486a63;
-  font-weight: 700;
+  color: var(--et-muted);
+  font-size: 12px;
 }
 
 .status-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #8fa9a4;
-}
-
-.next-card {
-  padding-bottom: 20px;
-}
-
-.next-steps {
-  display: flex;
-  flex-direction: column;
-  gap: 13px;
-  margin: 16px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.next-steps li {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-}
-
-.next-num {
-  display: grid;
-  flex: 0 0 auto;
-  width: 24px;
-  height: 24px;
-  place-items: center;
-  border-radius: 7px;
-  background: #f0faf7;
-  color: #138275;
-  font-family: "Cascadia Code", Consolas, monospace;
-  font-size: 9px;
-  font-weight: 700;
-}
-
-.next-steps strong {
-  display: block;
-  margin-bottom: 2px;
-  color: var(--et-ink);
-  font-size: 11px;
-}
-
-.next-steps small {
-  color: #91a6a2;
-  font-size: 10px;
-  line-height: 1.5;
+  background: var(--et-brand-500);
 }
 
 @media (max-width: 1280px) {
@@ -990,6 +1020,88 @@ onMounted(() => {
   }
   .item-quantity {
     width: 110px;
+  }
+}
+
+@media (max-width: 920px) {
+  .create-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 700px) {
+  .preview-head {
+    margin: -16px -16px 12px;
+    padding: 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .booking-heading h1 {
+    font-size: 21px;
+  }
+
+  .days {
+    gap: 0;
+    padding: 3px;
+  }
+
+  .day {
+    font-size: clamp(10px, 3vw, 14px);
+    padding: 8px 0;
+  }
+
+  .booking-choice {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .zone {
+    padding: 10px 6px;
+    justify-content: center;
+    font-size: 13px;
+  }
+
+  .zone .el-icon {
+    display: none;
+  }
+
+  .zone small {
+    font-size: 11px;
+  }
+
+  .slot-group .booking-choice {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+  }
+
+  .slot {
+    font-size: clamp(11px, 3.2vw, 14px);
+    padding-inline: 0;
+  }
+
+  .form-card {
+    padding: 15px;
+  }
+
+  .field-row.two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .item-row {
+    flex-wrap: wrap;
+  }
+
+  .item-category {
+    flex: 1 0 calc(100% - 36px);
+    min-width: 0;
+  }
+
+  .item-index {
+    flex: 0 0 24px;
+  }
+
+  .item-quantity {
+    margin-left: 33px;
   }
 }
 </style>

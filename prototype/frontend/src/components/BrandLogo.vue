@@ -16,7 +16,7 @@ withDefaults(
         <path d="M10 36.5C18 29 27 30.5 39 18.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" opacity=".42" />
         <circle cx="10.5" cy="30.7" r="3.1" fill="currentColor" />
         <circle cx="29" cy="18" r="3.1" fill="currentColor" />
-        <circle cx="39" cy="12.5" r="3.1" fill="currentColor" />
+        <circle cx="39" cy="12.5" r="3.1" fill="var(--et-orange)" />
         <path d="M14 13.5h7.2M14 8.5h12" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
       </svg>
     </span>
@@ -32,7 +32,7 @@ withDefaults(
   display: flex;
   align-items: center;
   gap: 11px;
-  color: var(--et-green-950);
+  color: var(--et-brand-950);
   line-height: 1;
 }
 
@@ -43,8 +43,7 @@ withDefaults(
   place-items: center;
   border-radius: 13px;
   color: #fff;
-  background: linear-gradient(145deg, #128b80, #07554f);
-  box-shadow: 0 8px 18px rgba(15, 118, 110, 0.2);
+  background: var(--et-ink);
 }
 
 .brand-symbol svg {

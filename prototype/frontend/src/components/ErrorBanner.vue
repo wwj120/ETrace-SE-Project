@@ -42,7 +42,6 @@ async function copyResponse() {
         <p class="error-message">{{ error.message }}</p>
         <div class="error-meta">
           <span v-if="error.orderId" class="mono">orderId · {{ error.orderId }}</span>
-          <span>完整错误码与后端消息已原样展示</span>
         </div>
       </div>
       <div class="error-actions">
@@ -65,23 +64,28 @@ async function copyResponse() {
   gap: 14px;
   align-items: start;
   border: 1px solid #f2b8b2;
-  border-left: 5px solid #d92d20;
-  border-radius: 14px;
-  background: linear-gradient(135deg, #fffafa, #fff4f2);
-  box-shadow: 0 20px 55px rgba(110, 20, 12, 0.18);
-  padding: 16px 17px;
+  border-left: 4px solid var(--et-red);
+  border-radius: var(--et-radius);
+  background: var(--et-red-soft);
+  box-shadow: 3px 3px 0 #ebc9c2;
+  padding: 16px;
   transform: translateX(-50%);
 }
 
-.error-slide-enter-active,
+.error-slide-enter-active {
+  transition: opacity var(--et-motion-panel) var(--et-motion-ease),
+    transform var(--et-motion-panel) var(--et-motion-ease);
+}
+
 .error-slide-leave-active {
-  transition: all 0.22s ease;
+  transition: opacity var(--et-motion-fast) var(--et-motion-ease),
+    transform var(--et-motion-fast) var(--et-motion-ease);
 }
 
 .error-slide-enter-from,
 .error-slide-leave-to {
   opacity: 0;
-  transform: translate(-50%, -10px);
+  transform: translate(-50%, -8px);
 }
 
 .error-mark {
@@ -90,7 +94,7 @@ async function copyResponse() {
   height: 42px;
   place-items: center;
   border-radius: 12px;
-  background: #d92d20;
+  background: var(--et-red);
   color: #fff;
   font-size: 25px;
   font-weight: 800;
@@ -113,9 +117,9 @@ async function copyResponse() {
   align-items: center;
   padding: 1px 7px;
   border-radius: 5px;
-  background: #d92d20;
+  background: var(--et-red);
   color: #fff;
-  font-family: "Cascadia Code", Consolas, monospace;
+  font-family: var(--et-font-mono);
   font-size: 11px;
   font-weight: 700;
 }
@@ -198,5 +202,29 @@ async function copyResponse() {
 .close-btn:hover {
   background: #fbe4e1;
   color: #8d1f17;
+}
+
+@media (max-width: 840px) {
+  .api-error {
+    top: 72px;
+    width: calc(100vw - 24px);
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    padding: 12px;
+  }
+
+  .error-mark,
+  .source {
+    display: none;
+  }
+
+  .error-head,
+  .error-actions {
+    flex-wrap: wrap;
+  }
+
+  .request {
+    overflow-wrap: anywhere;
+  }
 }
 </style>

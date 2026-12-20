@@ -92,14 +92,10 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="page-container fade-up">
+  <div class="page-container">
     <div class="page-heading compact">
       <div>
-        <span class="eyebrow">Station · Inbound &amp; Outbound</span>
         <h1 class="page-title">站点作业台</h1>
-        <p class="page-subtitle">
-          对 Collected 订单确认入库，为 AtStation 订单填写批次号并确认出站；每次操作都会写入监管链事件。
-        </p>
       </div>
       <div class="heading-actions">
         <el-button class="btn-soft" @click="loadStation">
@@ -109,28 +105,17 @@ onMounted(() => {
       </div>
     </div>
 
-    <div class="station-stats">
-      <div class="station-stat">
-        <span class="station-stat-icon amber"><el-icon><Van /></el-icon></span>
-        <div><small>待入库</small><strong>{{ stats.incoming }}</strong></div>
-      </div>
-      <div class="station-stat">
-        <span class="station-stat-icon blue"><el-icon><House /></el-icon></span>
-        <div><small>在库待出站</small><strong>{{ stats.inStock }}</strong></div>
-      </div>
-      <div class="station-stat">
-        <span class="station-stat-icon green"><el-icon><Lock /></el-icon></span>
-        <div><small>在库高风险订单</small><strong>{{ stats.highRisk }}</strong></div>
-      </div>
-    </div>
+    <dl class="status-summary" aria-label="站点作业概况">
+      <div><dt>待入库</dt><dd>{{ stats.incoming }}</dd></div>
+      <div><dt>在库待出站</dt><dd>{{ stats.inStock }}</dd></div>
+      <div><dt>在库高风险订单</dt><dd>{{ stats.highRisk }}</dd></div>
+    </dl>
 
     <div v-loading="loading" class="station-grid">
       <section class="surface station-panel">
         <div class="panel-head">
           <div>
-            <span class="section-kicker">Step 1 · Check-in</span>
             <h2 class="section-title">待入库列表 <span class="panel-count">{{ incoming.length }}</span></h2>
-            <p class="section-note">仅 Collected 订单可入库，状态变为 AtStation。</p>
           </div>
           <span class="panel-tag amber">待核对</span>
         </div>
@@ -170,7 +155,7 @@ onMounted(() => {
             </div>
             <div class="station-field">
               <span>风险门禁</span>
-              <strong :class="isHighRiskOrder(order.items) ? 'green-text' : 'muted-text'">
+              <strong :class="isHighRiskOrder(order.items) ? 'risk-text' : 'muted-text'">
                 {{ isHighRiskOrder(order.items) ? '高风险确认已通过' : '低风险 · 无需确认' }}
               </strong>
             </div>
@@ -193,11 +178,10 @@ onMounted(() => {
       <section class="surface station-panel">
         <div class="panel-head">
           <div>
-            <span class="section-kicker">Step 2 · Outbound</span>
             <h2 class="section-title">在库列表 <span class="panel-count">{{ inStock.length }}</span></h2>
-            <p class="section-note">填写 batchNo 后出站，状态变为 Outbound。</p>
+            <p class="section-note">出站时需填写批次号。</p>
           </div>
-          <span class="panel-tag teal">可出站</span>
+          <span class="panel-tag ready">可出站</span>
         </div>
 
         <div v-if="inStock.length === 0" class="empty-state compact-empty">
@@ -299,64 +283,6 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.station-stats {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 13px;
-  margin-bottom: 16px;
-}
-
-.station-stat {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  padding: 13px 15px;
-  border: 1px solid rgba(220, 232, 229, 0.8);
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.76);
-}
-
-.station-stat-icon {
-  display: grid;
-  width: 33px;
-  height: 33px;
-  place-items: center;
-  border-radius: 10px;
-  font-size: 16px;
-}
-
-.station-stat-icon.amber {
-  background: #fff4e4;
-  color: #c4770d;
-}
-
-.station-stat-icon.blue {
-  background: #eaf3ff;
-  color: #3273c9;
-}
-
-.station-stat-icon.green {
-  background: #e8f8f1;
-  color: #1a8761;
-}
-
-.station-stat div {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.station-stat small {
-  color: #859b96;
-  font-size: 10px;
-}
-
-.station-stat strong {
-  color: var(--et-green-950);
-  font-size: 19px;
-  line-height: 1;
-}
-
 .station-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -392,9 +318,9 @@ onMounted(() => {
   height: 20px;
   place-items: center;
   border-radius: 999px;
-  background: #eef8f5;
-  color: #188373;
-  font-family: "Cascadia Code", Consolas, monospace;
+  background: var(--et-brand-50);
+  color: var(--et-brand-700);
+  font-family: var(--et-font-mono);
   font-size: 10px;
 }
 
@@ -413,12 +339,12 @@ onMounted(() => {
 
 .panel-tag.amber {
   background: #fff4e4;
-  color: #b56c08;
+  color: var(--et-warning);
 }
 
-.panel-tag.teal {
-  background: #eaf7f4;
-  color: #188173;
+.panel-tag.ready {
+  background: var(--et-brand-100);
+  color: var(--et-brand-700);
 }
 
 .compact-empty {
@@ -454,13 +380,13 @@ onMounted(() => {
 }
 
 .station-order-no {
-  color: #125e56;
+  color: var(--et-brand-700);
   font-size: 12px;
   font-weight: 700;
 }
 
 .station-time {
-  color: #a1b3af;
+  color: var(--et-muted);
   font-size: 9px;
 }
 
@@ -481,14 +407,14 @@ onMounted(() => {
 .station-field > span {
   display: block;
   margin-bottom: 3px;
-  color: #93a7a3;
+  color: var(--et-muted);
   font-size: 9px;
 }
 
 .station-field > strong {
   display: block;
   overflow: hidden;
-  color: #45615b;
+  color: var(--et-ink-soft);
   font-size: 10px;
   font-weight: 600;
   line-height: 1.45;
@@ -512,8 +438,8 @@ onMounted(() => {
   gap: 4px;
   padding: 3px 6px;
   border-radius: 6px;
-  background: #f6faf9;
-  color: #57736c;
+  background: var(--et-surface-muted);
+  color: var(--et-muted);
   font-size: 9px;
 }
 
@@ -535,12 +461,12 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 4px;
-  color: #9badaa;
+  color: var(--et-muted);
   font-size: 9px;
 }
 
 .station-hint .el-icon {
-  color: #83b6ad;
+  color: var(--et-muted);
 }
 
 .station-order-foot .el-button {
@@ -549,12 +475,12 @@ onMounted(() => {
   font-size: 11px;
 }
 
-.green-text {
-  color: #1a7c5b !important;
+.risk-text {
+  color: var(--et-warning) !important;
 }
 
 .muted-text {
-  color: #92a5a1 !important;
+  color: var(--et-muted) !important;
 }
 
 .outbound-target {
@@ -564,7 +490,7 @@ onMounted(() => {
   margin-bottom: 15px;
   padding: 11px 12px;
   border-radius: 10px;
-  background: #f5faf8;
+  background: var(--et-surface-muted);
 }
 
 .outbound-target-icon {
@@ -573,8 +499,8 @@ onMounted(() => {
   height: 34px;
   place-items: center;
   border-radius: 10px;
-  background: #e5f4ef;
-  color: #188273;
+  background: var(--et-brand-100);
+  color: var(--et-brand-700);
   font-size: 16px;
 }
 
@@ -585,17 +511,17 @@ onMounted(() => {
 }
 
 .outbound-target span {
-  color: #91a6a1;
+  color: var(--et-muted);
   font-size: 9px;
 }
 
 .outbound-target strong {
-  color: #2e5a52;
+  color: var(--et-ink-soft);
   font-size: 12px;
 }
 
 .outbound-target small {
-  color: #90a4a0;
+  color: var(--et-muted);
   font-size: 9px;
 }
 
@@ -612,12 +538,12 @@ onMounted(() => {
 }
 
 .outbound-field label span {
-  color: #d92d20;
+  color: var(--et-red);
 }
 
 .outbound-field p {
   margin: 6px 0 0;
-  color: #95a8a4;
+  color: var(--et-muted);
   font-size: 9px;
 }
 

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElTable, ElTableColumn } from 'element-plus'
+import 'element-plus/es/components/table/style/css'
 import { adminApi } from '@/api'
 import { useMetaStore } from '@/stores/meta'
 import type { Category, RiskLevel, Slot } from '@/types'
@@ -93,14 +94,10 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="page-container fade-up">
+  <div class="page-container">
     <div class="page-heading compact">
       <div>
-        <span class="eyebrow">Admin · Configuration</span>
         <h1 class="page-title">基础配置</h1>
-        <p class="page-subtitle">
-          维护品类风险等级与未来 7 天时段容量。配置修改会影响后续预约与 RiskGate 门禁行为。
-        </p>
       </div>
       <div class="heading-actions">
         <el-button class="btn-soft" @click="loadMeta">
@@ -110,29 +107,19 @@ onMounted(() => {
       </div>
     </div>
 
-    <div class="config-summary">
-      <div class="config-stat">
-        <span class="config-stat-icon green"><el-icon><PriceTag /></el-icon></span>
-        <div><small>品类数量</small><strong>{{ categories.length }}</strong></div>
-      </div>
-      <div class="config-stat">
-        <span class="config-stat-icon amber"><el-icon><WarningFilled /></el-icon></span>
-        <div><small>高风险品类</small><strong>{{ categories.filter((item) => item.riskLevel === 'HIGH').length }}</strong></div>
-      </div>
-      <div class="config-stat">
-        <span class="config-stat-icon blue"><el-icon><Calendar /></el-icon></span>
-        <div><small>未来可配置时段</small><strong>{{ slots.length }}</strong></div>
-      </div>
-    </div>
+    <dl class="status-summary" aria-label="配置概况">
+      <div><dt>品类数量</dt><dd>{{ categories.length }}</dd></div>
+      <div><dt>高风险品类</dt><dd>{{ categories.filter((item) => item.riskLevel === 'HIGH').length }}</dd></div>
+      <div><dt>未来可配置时段</dt><dd>{{ slots.length }}</dd></div>
+    </dl>
 
     <div class="config-stack">
       <section class="surface surface-pad config-card">
         <div class="section-head config-head">
           <div>
-            <span class="section-kicker">Category Risk</span>
             <h2 class="section-title">品类风险等级</h2>
             <p class="section-note">
-              HIGH 品类会触发高风险知情确认；FORBIDDEN 品类在预约时被拒绝；停用后新预约不可选。
+              高风险品类需要居民确认。禁收和停用的品类无法预约。
             </p>
           </div>
           <span class="config-badge">即时生效</span>
@@ -150,6 +137,7 @@ onMounted(() => {
               </div>
             </template>
           </el-table-column>
+          <!-- @vue-generic {Category} -->
           <el-table-column label="风险等级" min-width="180">
             <template #default="{ row }">
               <el-select
@@ -181,6 +169,7 @@ onMounted(() => {
               </span>
             </template>
           </el-table-column>
+          <!-- @vue-generic {Category} -->
           <el-table-column label="启用" width="100" align="center">
             <template #default="{ row }">
               <el-switch
@@ -196,10 +185,9 @@ onMounted(() => {
       <section class="surface surface-pad config-card">
         <div class="section-head config-head">
           <div>
-            <span class="section-kicker">Slot Capacity</span>
             <h2 class="section-title">时段容量</h2>
             <p class="section-note">
-              容量统计占用状态 {Scheduled, Assigned, Collected}；容量不能低于已占用订单数。
+              时段容量需大于或等于已占用名额。
             </p>
           </div>
           <div class="slot-filters">
@@ -255,6 +243,7 @@ onMounted(() => {
               </span>
             </template>
           </el-table-column>
+          <!-- @vue-generic {Slot} -->
           <el-table-column label="操作" width="100">
             <template #default="{ row }">
               <el-button
@@ -283,64 +272,6 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.config-summary {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 13px;
-  margin-bottom: 16px;
-}
-
-.config-stat {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  padding: 13px 15px;
-  border: 1px solid rgba(220, 232, 229, 0.8);
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.76);
-}
-
-.config-stat-icon {
-  display: grid;
-  width: 33px;
-  height: 33px;
-  place-items: center;
-  border-radius: 10px;
-  font-size: 16px;
-}
-
-.config-stat-icon.green {
-  background: #e8f8f1;
-  color: #1a8761;
-}
-
-.config-stat-icon.amber {
-  background: #fff4e4;
-  color: #c4770d;
-}
-
-.config-stat-icon.blue {
-  background: #eaf3ff;
-  color: #3273c9;
-}
-
-.config-stat div {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.config-stat small {
-  color: #859b96;
-  font-size: 10px;
-}
-
-.config-stat strong {
-  color: var(--et-green-950);
-  font-size: 19px;
-  line-height: 1;
-}
-
 .config-stack {
   display: flex;
   flex-direction: column;
@@ -368,8 +299,8 @@ onMounted(() => {
 .config-badge {
   padding: 4px 9px;
   border-radius: 999px;
-  background: #eaf8f3;
-  color: #1b8567;
+  background: var(--et-success-soft);
+  color: var(--et-success);
   font-size: 10px;
   font-weight: 700;
 }
@@ -386,8 +317,8 @@ onMounted(() => {
   height: 30px;
   place-items: center;
   border-radius: 9px;
-  background: #eef8f5;
-  color: #508b82;
+  background: var(--et-brand-50);
+  color: var(--et-muted);
   font-size: 14px;
 }
 
@@ -403,7 +334,7 @@ onMounted(() => {
 }
 
 .category-cell small {
-  color: #99aca8;
+  color: var(--et-muted);
   font-size: 9px;
 }
 
@@ -412,19 +343,19 @@ onMounted(() => {
 }
 
 .risk-meaning {
-  color: #819792;
+  color: var(--et-muted);
   font-size: 10px;
 }
 
 .zone-name {
-  color: #3f6059;
+  color: var(--et-ink-soft);
   font-size: 11px;
   font-weight: 600;
 }
 
 .date-text,
 .slot-text {
-  color: #6f8b85;
+  color: var(--et-muted);
   font-size: 10px;
 }
 
@@ -434,9 +365,9 @@ onMounted(() => {
   height: 22px;
   place-items: center;
   border-radius: 999px;
-  background: #f2f8f7;
-  color: #5b7972;
-  font-family: "Cascadia Code", Consolas, monospace;
+  background: var(--et-surface-muted);
+  color: var(--et-muted);
+  font-family: var(--et-font-mono);
   font-size: 10px;
 }
 
@@ -445,14 +376,14 @@ onMounted(() => {
 }
 
 .remaining {
-  color: #1b8567;
-  font-family: "Cascadia Code", Consolas, monospace;
+  color: var(--et-success);
+  font-family: var(--et-font-mono);
   font-size: 10px;
   font-weight: 700;
 }
 
 .remaining.full {
-  color: #c46314;
+  color: var(--et-warning);
 }
 
 .slot-filters {
@@ -475,10 +406,10 @@ onMounted(() => {
   gap: 8px;
   margin-top: 15px;
   padding: 12px 14px;
-  border: 1px solid #e5eeee;
+  border: 1px solid var(--et-line-soft);
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.6);
-  color: #8da29e;
+  color: var(--et-muted);
   font-size: 10px;
   line-height: 1.65;
 }
@@ -486,7 +417,7 @@ onMounted(() => {
 .config-note .el-icon {
   flex: 0 0 auto;
   margin-top: 2px;
-  color: #78b4aa;
+  color: var(--et-muted);
 }
 
 .config-note p {
@@ -494,8 +425,8 @@ onMounted(() => {
 }
 
 .config-note b {
-  color: #5d7d76;
-  font-family: "Cascadia Code", Consolas, monospace;
+  color: var(--et-muted);
+  font-family: var(--et-font-mono);
   font-size: 9px;
 }
 </style>

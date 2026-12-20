@@ -43,6 +43,21 @@ function findOrder(orderId) {
   return order
 }
 
+function requireAvailableSlot({ zoneId, slotDate, slotCode }, orderId) {
+  const slot = db.slots.find(
+    (item) => item.zoneId === zoneId && item.slotDate === slotDate && item.slotCode === slotCode,
+  )
+  if (!slot || slotOccupied(slot) >= slot.capacity) {
+    throw new ApiError(
+      STATUS.CONFLICT,
+      ERROR_CODES.SLOT_FULL,
+      `时段 ${slotCode}（${slotDate}）不存在或已满`,
+      orderId ? { orderId } : {},
+    )
+  }
+  return slot
+}
+
 function assertOwner(order, actor) {
   if (order.residentId !== actor.id) throw forbidden('只能访问本人的订单')
 }
@@ -191,22 +206,7 @@ export function createOrder(actor, payload = {}) {
     throw new ApiError(STATUS.BAD_REQUEST, ERROR_CODES.OUT_OF_ZONE, '请选择有效的预约日期与时段')
   }
 
-  const slot = db.slots.find(
-    (item) =>
-      item.zoneId === zone.id &&
-      item.slotDate === payload.slotDate &&
-      item.slotCode === payload.slotCode,
-  )
-  if (!slot) {
-    throw new ApiError(STATUS.CONFLICT, ERROR_CODES.SLOT_FULL, '所选时段不存在或容量已满')
-  }
-  if (slotOccupied(slot) >= slot.capacity) {
-    throw new ApiError(
-      STATUS.CONFLICT,
-      ERROR_CODES.SLOT_FULL,
-      `时段 ${slot.slotCode}（${slot.slotDate}）容量已满，请选择其他时段`,
-    )
-  }
+  const slot = requireAvailableSlot(payload)
 
   const addressText = String(payload.addressText ?? '').trim()
   const phone = String(payload.phone ?? '').trim()
@@ -544,6 +544,7 @@ export function resolveException(actor, orderId, payload = {}) {
   } else if (!order.assignment) {
     throw validationError('恢复为 Assigned 时需要指定回收员')
   }
+  requireAvailableSlot(order, order.id)
   const draft = transitionOrder(order, ORDER_STATUS.ASSIGNED, actor, riskGate, {
     note: collector
       ? `异常恢复并重新派单给 ${collector.displayName}`

@@ -5,6 +5,7 @@ import type { AxiosError } from 'axios'
 import BrandLogo from '@/components/BrandLogo.vue'
 import { DEMO_ACCOUNTS, useAuthStore, type DemoAccount } from '@/stores/auth'
 import { useMetaStore } from '@/stores/meta'
+import { User, Van, House, Finished, Setting, UserFilled, Check } from '@element-plus/icons-vue'
 import { ROLE_LABELS } from '@/utils/format'
 
 const route = useRoute()
@@ -18,12 +19,11 @@ const selected = ref('')
 const loginError = ref('')
 const loginErrorCode = ref('')
 
-const mainAccounts = DEMO_ACCOUNTS.filter((account) => account.username !== 'resident2')
-const resident2 = DEMO_ACCOUNTS.find((account) => account.username === 'resident2')
-
+const roleIcons = { RESIDENT: User, COLLECTOR: Van, STATION: House, RECYCLER: Finished, ADMIN: Setting }
 const expired = computed(() => route.query.expired === '1')
 
 function fillAccount(account: DemoAccount) {
+  if (auth.loggingIn) return
   username.value = account.username
   password.value = account.password
   selected.value = account.username
@@ -32,6 +32,7 @@ function fillAccount(account: DemoAccount) {
 }
 
 async function handleLogin() {
+  if (auth.loggingIn) return
   loginError.value = ''
   loginErrorCode.value = ''
   if (!username.value.trim() || !password.value) {
@@ -58,104 +59,75 @@ async function handleLogin() {
 
 <template>
   <main class="login-page">
-    <section class="story-panel">
-      <div class="story-glow one"></div>
-      <div class="story-glow two"></div>
-      <div class="story-top">
-        <BrandLogo size="large" light />
-        <span class="story-tag">SE · 课程设计</span>
-      </div>
+    <div class="login-workspace">
+      <section class="login-cover" aria-label="ETrace 电子废弃物上门回收">
+        <BrandLogo />
+        <div class="cover-title">电子废弃物<br />上门回收</div>
+        <img src="/pickup.webp" width="1536" height="1024" alt="" />
+      </section>
 
-      <div class="story-content">
-        <p class="story-eyebrow">Chain of Custody · Risk Gate</p>
-        <h1>让每一台电子废弃物的去向，<br /><em>都有据可查。</em></h1>
-        <p class="story-lead">
-          从居民预约、上门核验到站点出站与处置接收，ETrace 将关键交接节点沉淀为只追加的监管链，并对含数据设备施加真实的后端风险门禁。
-        </p>
-
-        <div class="chain-card">
-          <div class="chain-head">
-            <span class="chain-label">实时监管链</span>
-            <span class="chain-id mono">E202612180001</span>
-          </div>
-          <div class="chain-steps">
-            <div class="chain-step done">
-              <span class="chain-node"><el-icon><Calendar /></el-icon></span>
-              <span class="chain-copy"><strong>预约创建</strong><small>ORDER_SCHEDULED</small></span>
-            </div>
-            <div class="chain-step done">
-              <span class="chain-node"><el-icon><Promotion /></el-icon></span>
-              <span class="chain-copy"><strong>回收员派单</strong><small>ORDER_ASSIGNED</small></span>
-            </div>
-            <div class="chain-step active">
-              <span class="chain-node"><el-icon><WarningFilled /></el-icon></span>
-              <span class="chain-copy"><strong>高风险确认</strong><small>RISK_ACKNOWLEDGED</small></span>
-            </div>
-            <div class="chain-step">
-              <span class="chain-node"><el-icon><Van /></el-icon></span>
-              <span class="chain-copy"><strong>上门揽收</strong><small>COLLECTED</small></span>
-            </div>
-            <div class="chain-step">
-              <span class="chain-node"><el-icon><Finished /></el-icon></span>
-              <span class="chain-copy"><strong>站点 / 处置接收</strong><small>RECEIVED_BY_RECYCLER</small></span>
-            </div>
+      <section class="login-panel" aria-labelledby="login-title">
+        <header class="login-title-row">
+          <h1 id="login-title">登录回收工作台</h1>
+          <span>教学演示</span>
+        </header>
+        <div class="demo-panel">
+          <p>选择演示角色，自动填入账号和密码</p>
+          <div class="demo-list" role="group" aria-label="演示账号">
+            <button
+              v-for="account in DEMO_ACCOUNTS"
+              :key="account.username"
+              type="button"
+              class="demo-account"
+              :disabled="auth.loggingIn"
+              :aria-pressed="selected === account.username"
+              :data-testid="`demo-${account.username}`"
+              @click="fillAccount(account)"
+            >
+              <el-icon :size="18">
+                <Check v-if="selected === account.username" />
+                <UserFilled v-else-if="account.username === 'resident2'" />
+                <component v-else :is="roleIcons[account.role]" />
+              </el-icon>
+              <span>
+                {{ account.username === 'resident2' ? '居民权限测试' : ROLE_LABELS[account.role] }}
+                <small class="mono">{{ account.username }}</small>
+              </span>
+            </button>
           </div>
         </div>
-      </div>
-
-      <div class="story-footer">
-        <div class="story-stat"><strong>5</strong><span>类业务角色</span></div>
-        <div class="story-stat"><strong>16</strong><span>条合法状态迁移</span></div>
-        <div class="story-stat"><strong>1</strong><span>条可审计事件账本</span></div>
-      </div>
-    </section>
-
-    <section class="login-panel">
-      <div class="login-card fade-up">
-        <div class="login-head">
-          <span class="login-kicker">WELCOME BACK</span>
-          <h2>登录工作台</h2>
-          <p>一个站点，五种角色，完整跑通六步主路径。</p>
+        <p v-if="expired && !loginError" class="login-notice">登录已失效，请重新登录。</p>
+        <div v-if="loginError" class="login-notice login-error" role="alert">
+          {{ loginError }}
+          <small class="mono">{{ loginErrorCode }}</small>
         </div>
 
-        <div v-if="expired && !loginError" class="session-note">
-          <el-icon><Clock /></el-icon>
-          登录已失效，请重新登录。
-        </div>
-
-        <div v-if="loginError" class="login-error" role="alert">
-          <span class="login-error-code mono">[{{ loginErrorCode }}]</span>
-          <span>{{ loginError }}</span>
-        </div>
-
-        <form class="login-form" @submit.prevent="handleLogin">
-          <label class="field-label" for="login-username">账号</label>
+        <form class="login-form" :aria-busy="auth.loggingIn" @submit.prevent="handleLogin">
+          <label for="login-username">账号</label>
           <el-input
             id="login-username"
             v-model="username"
             data-testid="login-username"
             size="large"
-            placeholder="例如 resident1"
+            placeholder="输入账号"
             autocomplete="username"
+            :disabled="auth.loggingIn"
             clearable
-          >
-            <template #prefix><el-icon><User /></el-icon></template>
-          </el-input>
-
-          <label class="field-label" for="login-password">密码</label>
+            @input="selected = ''"
+          />
+          <label for="login-password">密码</label>
           <el-input
             id="login-password"
             v-model="password"
             data-testid="login-password"
             size="large"
             type="password"
-            placeholder="请输入密码"
-            show-password
+            placeholder="输入密码"
             autocomplete="current-password"
-          >
-            <template #prefix><el-icon><Lock /></el-icon></template>
-          </el-input>
-
+            :disabled="auth.loggingIn"
+            show-password
+            @input="selected = ''"
+          />
           <el-button
             native-type="submit"
             type="primary"
@@ -164,557 +136,235 @@ async function handleLogin() {
             :loading="auth.loggingIn"
             data-testid="login-submit"
           >
-            进入 ETrace
-            <el-icon class="el-icon--right"><Right /></el-icon>
+            登录
           </el-button>
         </form>
+      </section>
 
-        <div class="demo-block">
-          <div class="demo-head">
-            <div>
-              <strong>演示账号</strong>
-              <span>点击快捷填入，密码均为 123456</span>
-            </div>
-            <span class="demo-role-count">01 / 05</span>
-          </div>
-          <div class="demo-grid">
-            <button
-              v-for="(account, index) in mainAccounts"
-              :key="account.username"
-              type="button"
-              class="demo-account"
-              :class="{ active: selected === account.username }"
-              :data-testid="`demo-${account.username}`"
-              @click="fillAccount(account)"
-            >
-              <span class="demo-index mono">{{ String(index + 1).padStart(2, '0') }}</span>
-              <span class="demo-account-copy">
-                <strong>{{ ROLE_LABELS[account.role] }}</strong>
-                <small class="mono">{{ account.username }}</small>
-              </span>
-              <el-icon class="demo-arrow"><Right /></el-icon>
-            </button>
-          </div>
-          <button
-            v-if="resident2"
-            type="button"
-            class="resident2-link"
-            data-testid="demo-resident2"
-            @click="fillAccount(resident2)"
-          >
-            <el-icon><View /></el-icon>
-            <span>使用 <b class="mono">resident2</b> 验证跨居民访问返回 403</span>
-          </button>
-        </div>
-
-        <p class="login-disclaimer">
-          <el-icon><CircleCheck /></el-icon>
-          教学演示系统 · 演示数据均为虚构 · 凭证不构成法定环保文书
-        </p>
-      </div>
-    </section>
+    </div>
   </main>
 </template>
 
 <style scoped>
 .login-page {
   display: grid;
-  min-height: 100vh;
-  grid-template-columns: minmax(0, 1.12fr) minmax(540px, 0.88fr);
-  background: #f5faf8;
+  min-height: 100svh;
+  place-items: center;
+  padding: 36px 24px;
 }
 
-.story-panel {
+.login-workspace {
+  display: grid;
+  grid-template-columns: 0.94fr 1.06fr;
+  width: min(100%, 1020px);
+  padding: 10px;
+  border: 1px solid var(--et-line);
+  border-radius: 34px;
+  background: white;
+  box-shadow: 0 18px 60px #31426112, 0 2px 5px #26335808;
+}
+
+.login-cover {
   position: relative;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-  padding: 40px 58px 32px;
-  background:
-    linear-gradient(145deg, rgba(9, 78, 72, 0.98), rgba(6, 48, 44, 1)),
-    #073d38;
-  color: #fff;
-}
-
-.story-panel::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background-image:
-    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
-  background-size: 54px 54px;
-  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.75), transparent 80%);
-  pointer-events: none;
-}
-
-.story-glow {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(4px);
-  pointer-events: none;
-}
-
-.story-glow.one {
-  right: -100px;
-  top: 100px;
-  width: 420px;
-  height: 420px;
-  background: radial-gradient(circle, rgba(32, 169, 156, 0.27), transparent 62%);
-}
-
-.story-glow.two {
-  left: 40%;
-  bottom: -210px;
-  width: 520px;
-  height: 520px;
-  background: radial-gradient(circle, rgba(245, 158, 11, 0.12), transparent 62%);
-}
-
-.story-top {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: flex-start;
+  gap: 16px;
   justify-content: space-between;
+  padding: 34px 36px;
+  background: var(--et-sky);
+  border-radius: 25px;
 }
 
-.story-tag {
-  padding: 6px 11px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 999px;
-  color: rgba(255, 255, 255, 0.66);
-  font-size: 10px;
-  font-weight: 650;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.story-content {
-  position: relative;
-  z-index: 1;
-  max-width: 700px;
-  margin: auto 0;
-  padding: 40px 0 22px;
-}
-
-.story-eyebrow {
-  margin-bottom: 18px;
-  color: #95dacf;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-}
-
-.story-content h1 {
-  margin-bottom: 22px;
-  font-size: clamp(38px, 3.5vw, 56px);
-  font-weight: 760;
-  letter-spacing: -0.05em;
-  line-height: 1.22;
-}
-
-.story-content h1 em {
-  position: relative;
-  color: #8ee3d7;
-  font-style: normal;
-}
-
-.story-content h1 em::after {
-  content: "";
-  position: absolute;
-  right: 0;
-  bottom: 4px;
-  left: 0;
-  height: 5px;
-  border-radius: 4px;
-  background: rgba(142, 227, 215, 0.25);
-}
-
-.story-lead {
-  max-width: 610px;
-  margin-bottom: 32px;
-  color: rgba(229, 247, 243, 0.67);
-  font-size: 14px;
-  line-height: 1.9;
-}
-
-.chain-card {
-  max-width: 600px;
-  border: 1px solid rgba(255, 255, 255, 0.13);
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.065);
-  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.13);
-  padding: 17px 20px 14px;
-  backdrop-filter: blur(10px);
-}
-
-.chain-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 13px;
-}
-
-.chain-label {
-  color: rgba(230, 249, 245, 0.7);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
-.chain-id {
-  color: rgba(199, 238, 232, 0.55);
-  font-size: 10px;
-}
-
-.chain-steps {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-}
-
-.chain-step {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  position: relative;
-  padding: 0 0 10px;
-}
-
-.chain-step:last-child {
-  padding-bottom: 0;
-}
-
-.chain-step::before {
-  content: "";
-  position: absolute;
-  top: 26px;
-  bottom: -7px;
-  left: 11px;
-  width: 1px;
-  background: rgba(255, 255, 255, 0.13);
-}
-
-.chain-step:last-child::before {
+.login-cover :deep(.brand-sub) {
   display: none;
 }
 
-.chain-node {
-  display: grid;
-  z-index: 1;
-  width: 23px;
-  height: 23px;
-  place-items: center;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 50%;
-  background: #0d514a;
-  color: rgba(255, 255, 255, 0.37);
-  font-size: 11px;
+.cover-title {
+  font-size: clamp(40px, 4.6vw, 56px);
+  line-height: 1.21;
+  letter-spacing: -0.055em;
+  font-weight: 800;
 }
 
-.chain-step.done .chain-node {
-  border-color: rgba(124, 230, 210, 0.36);
-  background: rgba(45, 176, 157, 0.24);
-  color: #a2efe2;
-}
-
-.chain-step.active .chain-node {
-  border-color: #f5b453;
-  background: rgba(245, 158, 11, 0.22);
-  color: #ffd28d;
-  box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.08);
-}
-
-.chain-copy {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  flex: 1;
-  gap: 14px;
-}
-
-.chain-copy strong {
-  color: rgba(247, 255, 253, 0.88);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.chain-copy small {
-  color: rgba(190, 233, 226, 0.4);
-  font-size: 9px;
-}
-
-.chain-step.active .chain-copy strong {
-  color: #ffe0b0;
-}
-
-.story-footer {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  gap: 28px;
-  padding-top: 15px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.story-stat {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-
-.story-stat strong {
-  color: #b7f4e9;
-  font-size: 19px;
-  font-weight: 760;
-}
-
-.story-stat span {
-  color: rgba(225, 245, 241, 0.5);
-  font-size: 10px;
+.login-cover img {
+  display: block;
+  width: 110%;
+  margin-left: -5%;
+  height: auto;
 }
 
 .login-panel {
-  display: grid;
-  place-items: center;
-  padding: 34px 56px;
-  background:
-    radial-gradient(circle at 80% 20%, rgba(32, 169, 156, 0.08), transparent 21rem),
-    #f5faf8;
+  padding: clamp(28px, 4.5vw, 56px);
 }
 
-.login-card {
-  width: min(520px, 100%);
-  border: 1px solid rgba(220, 232, 229, 0.86);
-  border-radius: 24px;
-  background: #fff;
-  box-shadow: 0 22px 70px rgba(7, 61, 56, 0.1);
-  padding: 34px 36px 26px;
-}
-
-.login-head {
-  margin-bottom: 22px;
-}
-
-.login-kicker {
-  color: var(--et-green-700);
-  font-size: 10px;
-  font-weight: 750;
-  letter-spacing: 0.16em;
-}
-
-.login-head h2 {
-  margin: 8px 0 8px;
-  color: var(--et-green-950);
-  font-size: 27px;
-  font-weight: 800;
-  letter-spacing: -0.045em;
-}
-
-.login-head p {
-  margin: 0;
-  color: var(--et-muted);
-  font-size: 13px;
-}
-
-.session-note {
+.login-title-row {
   display: flex;
   align-items: center;
-  gap: 7px;
-  margin-bottom: 14px;
-  padding: 10px 12px;
-  border: 1px solid #f2d8aa;
-  border-radius: 10px;
-  background: #fffaf1;
-  color: #a15c08;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.login-title-row h1 {
+  margin: 0;
+  font-size: 28px;
+  line-height: 1.3;
+  letter-spacing: -0.04em;
+}
+
+.login-title-row span {
+  color: var(--et-muted);
   font-size: 12px;
+}
+
+.demo-panel {
+  margin: 24px 0;
+}
+
+.demo-panel p,
+.login-notice {
+  margin: 0 0 14px;
+  color: var(--et-muted);
+  font-size: 14px;
 }
 
 .login-error {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  margin-bottom: 14px;
-  padding: 10px 13px;
-  border-left: 3px solid #d92d20;
-  border-radius: 8px;
-  background: #fff4f2;
-  color: #8d1f17;
-  font-size: 12px;
-  line-height: 1.5;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--et-red-soft);
+  color: var(--et-red);
 }
 
-.login-error-code {
-  color: #b42318;
-  font-size: 10px;
-  font-weight: 700;
+.login-error small {
+  display: block;
 }
 
 .login-form {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  gap: 8px;
 }
 
-.field-label {
-  margin: 0 0 7px;
-  color: var(--et-ink-soft);
-  font-size: 12px;
-  font-weight: 650;
+.login-form label {
+  font-weight: 600;
 }
 
-.field-label:not(:first-child) {
-  margin-top: 14px;
+.login-form .el-input + label {
+  margin-top: 10px;
+}
+
+.login-form :deep(.el-input__wrapper) {
+  min-height: 46px;
 }
 
 .login-submit {
   width: 100%;
-  margin-top: 21px;
-  font-size: 14px;
+  min-height: 48px;
+  margin-top: 16px;
 }
 
-.demo-block {
-  margin-top: 24px;
-  padding-top: 20px;
-  border-top: 1px solid var(--et-line-soft);
-}
-
-.demo-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  margin-bottom: 11px;
-}
-
-.demo-head > div {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.demo-head strong {
-  color: var(--et-ink);
-  font-size: 12px;
-}
-
-.demo-head span {
-  color: #92a5a1;
-  font-size: 10px;
-}
-
-.demo-head .demo-role-count {
-  font-family: "Cascadia Code", Consolas, monospace;
-}
-
-.demo-grid {
+.demo-list {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
 }
 
 .demo-account {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 9px 10px;
-  border: 1px solid var(--et-line-soft);
-  border-radius: 10px;
-  background: #fbfdfc;
+  gap: 12px;
+  min-height: 60px;
+  padding: 8px 14px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: var(--et-surface-muted);
   color: var(--et-ink);
-  cursor: pointer;
-  text-align: left;
-  transition: all 0.18s ease;
-}
-
-.demo-account:hover,
-.demo-account.active {
-  border-color: #a7d8d1;
-  background: #f0faf7;
-  box-shadow: 0 4px 14px rgba(15, 118, 110, 0.06);
-}
-
-.demo-index {
-  color: #a4b8b4;
-  font-size: 9px;
-}
-
-.demo-account-copy {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.demo-account-copy strong {
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.demo-account-copy small {
-  color: #8da29e;
-  font-size: 9px;
-}
-
-.demo-arrow {
-  color: #acbfbb;
-  font-size: 11px;
-}
-
-.demo-account:hover .demo-arrow,
-.demo-account.active .demo-arrow {
-  color: var(--et-green-600);
-}
-
-.resident2-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  align-self: flex-start;
-  margin-top: 11px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: #9baca8;
-  cursor: pointer;
-  font-size: 10px;
-}
-
-.resident2-link:hover {
-  color: var(--et-green-700);
-}
-
-.resident2-link b {
+  font-size: 14px;
   font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--et-motion-fast), border-color var(--et-motion-fast);
 }
 
-.login-disclaimer {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  margin: 20px 0 0;
-  color: #a4b4b1;
-  font-size: 10px;
-  line-height: 1.6;
+.demo-account:hover {
+  border-color: var(--et-brand-200);
 }
 
-.login-disclaimer .el-icon {
-  flex: 0 0 auto;
-  margin-top: 2px;
-  color: #83bdb3;
+.demo-account[aria-pressed="true"] {
+  background: var(--et-brand-100);
+  color: var(--et-brand-800);
+  border-color: var(--et-brand-600);
 }
 
-@media (max-width: 1250px) {
+.demo-account:disabled {
+  cursor: wait;
+}
+
+.demo-account .mono {
+  display: block;
+  color: var(--et-muted);
+  font-size: 12px;
+  font-weight: 450;
+}
+
+@media (max-width: 820px) {
   .login-page {
-    grid-template-columns: 1fr 540px;
+    padding: 12px;
+    background: white;
   }
-  .story-panel {
-    padding: 34px 40px 26px;
+
+  .login-workspace {
+    grid-template-columns: 1fr;
+    width: min(100%, 480px);
+    padding: 0;
+    border: 0;
+    box-shadow: none;
   }
+
+  .login-cover {
+    padding: 18px;
+    gap: 20px;
+    border-radius: 20px;
+  }
+
+  .login-cover :deep(.brand-symbol) {
+    width: 30px;
+    height: 30px;
+    border-radius: 10px;
+  }
+
+  .cover-title {
+    font-size: clamp(23px, 7vw, 32px);
+  }
+
+  .login-cover img {
+    position: absolute;
+    width: 49%;
+    max-height: 88%;
+    object-fit: contain;
+    right: 2%;
+    bottom: 7%;
+  }
+
   .login-panel {
-    padding: 28px;
+    padding: 22px 8px 16px;
+  }
+
+  .login-title-row h1 {
+    font-size: 23px;
+  }
+
+  .demo-panel {
+    margin: 12px 0 18px;
+  }
+
+  .demo-account {
+    gap: 8px;
+    min-height: 55px;
+    padding: 7px 10px;
+    font-size: 13px;
+  }
+
+  .login-form :deep(input) {
+    font-size: 16px;
   }
 }
 </style>

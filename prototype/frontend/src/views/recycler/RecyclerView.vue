@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { ElMessage } from 'element-plus'
 import { orderApi } from '@/api'
 import StatusChip from '@/components/StatusChip.vue'
 import type { Order } from '@/types'
@@ -35,7 +34,6 @@ async function receive(order: Order) {
     const updated = await orderApi.receiveRecycler(order.id, '处置方确认接收（Mock）')
     orders.value = orders.value.filter((item) => item.id !== order.id)
     successResult.value = updated
-    ElMessage.success(`订单 ${order.orderNo} 已确认接收，可导出凭证`)
   } catch {
     // 统一错误横幅已由 Axios 拦截器展示
   } finally {
@@ -49,17 +47,15 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="page-container fade-up recycler-page">
+  <div class="page-container recycler-page">
     <div class="page-heading compact">
       <div>
-        <span class="eyebrow">Recycler · Mock Receiving</span>
         <h1 class="page-title">处置方接收确认</h1>
         <p class="page-subtitle">
-          处置方账号本次以 Mock 方式参与联调；确认接收后订单进入 ReceivedByRecycler，居民即可导出回收凭证。
+          本页用于教学演示。确认接收后，居民即可导出回收凭证。
         </p>
       </div>
       <div class="heading-actions">
-        <span class="mock-pill"><el-icon><Cpu /></el-icon>Mock 角色</span>
         <el-button class="btn-soft" @click="loadOrders">
           <el-icon><Refresh /></el-icon>
           刷新
@@ -67,41 +63,27 @@ onMounted(() => {
       </div>
     </div>
 
-    <div v-if="successResult" class="receive-success">
+    <div v-if="successResult" class="receive-success" role="status">
       <span class="receive-success-icon"><el-icon><CircleCheckFilled /></el-icon></span>
       <div>
         <strong>接收确认成功</strong>
         <p>
-          订单 <b class="mono">{{ successResult.orderNo }}</b> 已进入
-          <b>ReceivedByRecycler</b>，并追加 RECEIVED_BY_RECYCLER 事件。居民端现在可以导出凭证。
+          订单 <b class="mono">{{ successResult.orderNo }}</b> 已可导出凭证。
         </p>
       </div>
       <StatusChip :status="successResult.status" />
     </div>
 
-    <div class="recycler-summary">
-      <div class="recycler-stat">
-        <span class="recycler-stat-icon"><el-icon><Sort /></el-icon></span>
-        <div><small>待接收批次订单</small><strong>{{ orders.length }}</strong></div>
-      </div>
-      <div class="recycler-stat">
-        <span class="recycler-stat-icon green"><el-icon><Box /></el-icon></span>
-        <div><small>待接收设备件数</small><strong>{{ totalQuantity }}</strong></div>
-      </div>
-      <div class="recycler-card-note">
-        <span class="note-line"></span>
-        <div>
-          <strong>没有真实处置能力？</strong>
-          <p>本页面只完成“确认接收并留痕”的教学演示闭环，不声称具备真实拆解或数据销毁资质。</p>
-        </div>
-      </div>
-    </div>
+    <dl class="status-summary" aria-label="接收概况">
+      <div><dt>待接收批次订单</dt><dd>{{ orders.length }}</dd></div>
+      <div><dt>待接收设备件数</dt><dd>{{ totalQuantity }}</dd></div>
+    </dl>
 
     <div v-loading="loading" class="recycler-area">
       <div v-if="orders.length === 0 && !loading" class="surface empty-state">
         <span class="empty-icon"><el-icon><Finished /></el-icon></span>
         <h3>暂无待接收订单</h3>
-        <p>站点填写批次号出站后，订单会进入 Outbound 并出现在这里。</p>
+        <p>站点完成出站后，订单会出现在这里。</p>
       </div>
 
       <article v-for="order in orders" :key="order.id" class="surface recycler-card">
@@ -164,28 +146,15 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.mock-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px 10px;
-  border: 1px solid #d5e7e3;
-  border-radius: 999px;
-  background: #f6fbfa;
-  color: #64817b;
-  font-size: 10px;
-  font-weight: 650;
-}
-
 .receive-success {
   display: flex;
   align-items: center;
   gap: 13px;
   margin-bottom: 16px;
   padding: 14px 16px;
-  border: 1px solid #bfe6d8;
+  border: 1px solid var(--et-success-line);
   border-radius: 14px;
-  background: linear-gradient(135deg, #f7fffc, #eefbf7);
+  background: var(--et-success-soft);
 }
 
 .receive-success-icon {
@@ -194,8 +163,8 @@ onMounted(() => {
   height: 38px;
   place-items: center;
   border-radius: 11px;
-  background: #d5f2e7;
-  color: #19865f;
+  background: var(--et-success-tint);
+  color: var(--et-success);
   font-size: 20px;
 }
 
@@ -206,101 +175,18 @@ onMounted(() => {
 .receive-success strong {
   display: block;
   margin-bottom: 2px;
-  color: #145a47;
+  color: var(--et-success);
   font-size: 13px;
 }
 
 .receive-success p {
   margin: 0;
-  color: #708d86;
+  color: var(--et-muted);
   font-size: 11px;
 }
 
 .receive-success p b {
-  color: #365f56;
-}
-
-.recycler-summary {
-  display: flex;
-  align-items: stretch;
-  gap: 13px;
-  margin-bottom: 16px;
-}
-
-.recycler-stat {
-  display: flex;
-  min-width: 220px;
-  align-items: center;
-  gap: 11px;
-  padding: 13px 15px;
-  border: 1px solid rgba(220, 232, 229, 0.8);
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.76);
-}
-
-.recycler-stat-icon {
-  display: grid;
-  width: 33px;
-  height: 33px;
-  place-items: center;
-  border-radius: 10px;
-  background: #edf2ff;
-  color: #4d68be;
-  font-size: 16px;
-}
-
-.recycler-stat-icon.green {
-  background: #e8f8f1;
-  color: #1a8761;
-}
-
-.recycler-stat div {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.recycler-stat small {
-  color: #859b96;
-  font-size: 10px;
-}
-
-.recycler-stat strong {
-  color: var(--et-green-950);
-  font-size: 19px;
-  line-height: 1;
-}
-
-.recycler-card-note {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 16px;
-  border: 1px solid #f0e5d1;
-  border-radius: 14px;
-  background: #fffdf8;
-}
-
-.note-line {
-  align-self: stretch;
-  width: 3px;
-  border-radius: 4px;
-  background: #e4c594;
-}
-
-.recycler-card-note strong {
-  display: block;
-  margin-bottom: 3px;
-  color: #856233;
-  font-size: 11px;
-}
-
-.recycler-card-note p {
-  margin: 0;
-  color: #ab8c61;
-  font-size: 10px;
-  line-height: 1.5;
+  color: var(--et-ink-soft);
 }
 
 .recycler-area {
@@ -332,22 +218,22 @@ onMounted(() => {
 .recycler-tag {
   padding: 2px 6px;
   border-radius: 5px;
-  background: #f2f0ff;
-  color: #6350b6;
-  font-family: "Cascadia Code", Consolas, monospace;
+  background: var(--et-brand-100);
+  color: var(--et-brand-700);
+  font-family: var(--et-font-mono);
   font-size: 8px;
   font-weight: 700;
   letter-spacing: 0.05em;
 }
 
 .recycler-no {
-  color: #125d55;
+  color: var(--et-brand-700);
   font-size: 15px;
   font-weight: 700;
 }
 
 .recycler-time {
-  color: #9fb1ad;
+  color: var(--et-muted);
   font-size: 9px;
 }
 
@@ -369,13 +255,13 @@ onMounted(() => {
 .recycler-label {
   display: block;
   margin-bottom: 4px;
-  color: #94a8a4;
+  color: var(--et-muted);
   font-size: 9px;
 }
 
 .recycler-col > strong {
   display: block;
-  color: #3d5d56;
+  color: var(--et-ink-soft);
   font-size: 11px;
   font-weight: 650;
 }
@@ -383,13 +269,13 @@ onMounted(() => {
 .recycler-col > small {
   display: block;
   margin-top: 3px;
-  color: #98aaa7;
+  color: var(--et-muted);
   font-size: 9px;
 }
 
 .recycler-col > small.mono,
 .recycler-col > strong.mono {
-  font-family: "Cascadia Code", Consolas, monospace;
+  font-family: var(--et-font-mono);
 }
 
 .recycler-items {
@@ -405,8 +291,8 @@ onMounted(() => {
   padding: 4px 7px;
   border: 1px solid var(--et-line-soft);
   border-radius: 7px;
-  background: #fafdfc;
-  color: #41615a;
+  background: var(--et-surface-muted);
+  color: var(--et-ink-soft);
   font-size: 10px;
 }
 
@@ -429,11 +315,11 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 5px;
-  color: #94a7a3;
+  color: var(--et-muted);
   font-size: 9px;
 }
 
 .recycler-hint .el-icon {
-  color: #85b8af;
+  color: var(--et-muted);
 }
 </style>

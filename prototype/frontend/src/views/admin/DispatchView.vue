@@ -2,9 +2,8 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { orderApi, userApi } from '@/api'
-import StatusChip from '@/components/StatusChip.vue'
 import type { CollectorOption, Order } from '@/types'
-import { formatDateTime } from '@/utils/format'
+import { formatDate, isHighRiskOrder } from '@/utils/format'
 
 const orders = ref<Order[]>([])
 const collectors = ref<CollectorOption[]>([])
@@ -12,13 +11,20 @@ const selections = reactive<Record<string, string>>({})
 const loading = ref(false)
 const assigningId = ref('')
 
-const stats = computed(() => ({
-  waiting: orders.value.length,
-  collectors: collectors.value.length,
-  highRisk: orders.value.filter((order) =>
-    order.items.some((item) => item.riskLevel === 'HIGH'),
-  ).length,
-}))
+const activeSlot = ref('')
+const loadFailed = ref(false)
+const highRiskCount = computed(() => orders.value.filter((order) => isHighRiskOrder(order.items)).length)
+const slotCounts = computed(() => {
+  const counts = new Map<string, number>()
+  for (const order of orders.value) {
+    counts.set(order.slotCode, (counts.get(order.slotCode) ?? 0) + 1)
+  }
+  return [...counts.entries()].sort(([a], [b]) => a.localeCompare(b))
+})
+const visibleOrders = computed(() => activeSlot.value
+  ? orders.value.filter((order) => order.slotCode === activeSlot.value)
+  : orders.value,
+)
 
 async function loadData() {
   loading.value = true
@@ -27,21 +33,26 @@ async function loadData() {
       orderApi.list({ status: 'Scheduled' }),
       userApi.collectors(),
     ])
-    orders.value = scheduled
+    loadFailed.value = false
+    orders.value = scheduled.sort((a, b) =>
+      a.slotDate.localeCompare(b.slotDate) || a.slotCode.localeCompare(b.slotCode),
+    )
+    if (!scheduled.some((order) => order.slotCode === activeSlot.value)) activeSlot.value = ''
     collectors.value = collectorList
     for (const order of scheduled) {
-      if (!selections[order.id]) {
+      if (!collectorList.some((collector) => collector.id === selections[order.id])) {
         selections[order.id] = collectorList[0]?.id ?? ''
       }
     }
   } catch {
-    orders.value = []
+    loadFailed.value = true
   } finally {
     loading.value = false
   }
 }
 
 async function assign(order: Order) {
+  if (assigningId.value || loading.value) return
   const collectorId = selections[order.id]
   if (!collectorId) {
     ElMessage.warning('请选择要派单的回收员')
@@ -64,332 +75,351 @@ function collectorLabel(collectorId: string) {
   return collector ? `${collector.displayName}（${collector.username}）` : collectorId
 }
 
-function containsHighRisk(order: Order) {
-  return order.items.some((item) => item.riskLevel === 'HIGH')
-}
-
 onMounted(() => {
   loadData().catch(() => undefined)
 })
 </script>
 
 <template>
-  <div class="page-container fade-up">
-    <div class="page-heading compact">
+  <div class="page-container">
+    <div class="page-heading compact dispatch-heading">
       <div>
-        <span class="eyebrow">Admin · Dispatch</span>
         <h1 class="page-title">派单面板</h1>
-        <p class="page-subtitle">
-          对 Scheduled 订单选择回收员派单。派单成功后订单进入 Assigned，并追加 ORDER_ASSIGNED 事件。
-        </p>
       </div>
       <div class="heading-actions">
-        <el-button class="btn-soft" @click="loadData">
+        <el-button class="btn-soft" :loading="loading" :disabled="!!assigningId" @click="loadData">
           <el-icon><Refresh /></el-icon>
           刷新
         </el-button>
       </div>
     </div>
 
-    <div class="dispatch-stats">
-      <div class="dispatch-stat">
-        <span class="dispatch-stat-icon blue"><el-icon><Tickets /></el-icon></span>
-        <div><small>待派单订单</small><strong>{{ stats.waiting }}</strong></div>
+    <section class="dispatch-overview surface" aria-label="派单概况">
+      <div class="dispatch-count">
+        <span>待派单</span>
+        <strong>{{ orders.length }}</strong>
       </div>
-      <div class="dispatch-stat">
-        <span class="dispatch-stat-icon green"><el-icon><Van /></el-icon></span>
-        <div><small>可用回收员</small><strong>{{ stats.collectors }}</strong></div>
-      </div>
-      <div class="dispatch-stat">
-        <span class="dispatch-stat-icon amber"><el-icon><WarningFilled /></el-icon></span>
-        <div><small>待派单中的高风险订单</small><strong>{{ stats.highRisk }}</strong></div>
-      </div>
-    </div>
-
-    <section class="surface flush dispatch-card">
-      <div class="table-toolbar">
-        <div>
-          <span class="section-kicker">Waiting for Assignment</span>
-          <h2 class="section-title">Scheduled 订单</h2>
+      <dl class="dispatch-stats">
+        <div><dt><el-icon><User /></el-icon>可用回收员</dt><dd>{{ collectors.length }}</dd></div>
+        <div><dt><el-icon><Lock /></el-icon>高风险订单</dt><dd>{{ highRiskCount }}</dd></div>
+      </dl>
+      <div v-if="orders.length" class="slot-chart" role="group" aria-label="按上门时段筛选">
+        <div class="slot-heading">
+          <h2>按上门时段筛选</h2>
+          <button type="button" :aria-pressed="!activeSlot" @click="activeSlot = ''">全部时段</button>
         </div>
-        <span class="table-note">
-          <el-icon><Lock /></el-icon>
-          仅 ADMIN 可调用 POST /api/orders/{id}/assign
-        </span>
+        <button
+          v-for="[slot, count] in slotCounts"
+          :key="slot"
+          type="button"
+          class="slot-filter"
+          :aria-pressed="activeSlot === slot"
+          @click="activeSlot = activeSlot === slot ? '' : slot"
+        >
+          <span>{{ slot }}</span>
+          <span class="slot-track" aria-hidden="true">
+            <span :style="{ width: (count / orders.length) * 100 + '%' }"></span>
+          </span>
+          <span>{{ count }} 单</span>
+        </button>
+      </div>
+    </section>
+
+    <section class="surface flush dispatch-card" v-loading="loading" aria-label="待派单订单">
+      <div class="table-toolbar">
+        <h2 class="section-title">待派单订单</h2>
+        <span v-if="visibleOrders.length">{{ activeSlot || '全部时段' }} · {{ visibleOrders.length }} 单</span>
       </div>
 
-      <el-table v-loading="loading" :data="orders">
-        <template #empty>
-          <div class="empty-state">
-            <span class="empty-icon"><el-icon><Promotion /></el-icon></span>
-            <h3>暂无待派单订单</h3>
-            <p>居民新建预约并进入 Scheduled 后，订单会出现在这里。</p>
+      <div v-if="loadFailed && !orders.length" class="empty-state">订单加载失败，请刷新重试。</div>
+      <div v-else-if="!orders.length && !loading" class="empty-state">
+        <span class="empty-icon"><el-icon><Promotion /></el-icon></span>
+        <h3>暂无待派单订单</h3>
+        <p>居民提交预约后，订单会出现在这里。</p>
+      </div>
+      <ul v-else class="dispatch-list">
+        <li v-for="order in visibleOrders" :key="order.id">
+          <div class="dispatch-slot">
+            <strong>{{ order.slotCode }}</strong>
+            <time :datetime="order.slotDate">{{ order.slotDate }}</time>
           </div>
-        </template>
-
-        <el-table-column label="订单" min-width="220">
-          <template #default="{ row }">
-            <div class="dispatch-order">
-              <span class="dispatch-order-no mono">{{ row.orderNo }}</span>
-              <span class="dispatch-order-sub">{{ row.zoneName }} · {{ row.slotDate }} {{ row.slotCode }}</span>
-              <span class="dispatch-order-sub">{{ row.residentName }} · {{ row.phone }}</span>
-            </div>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="品类明细" min-width="230">
-          <template #default="{ row }">
-            <div class="dispatch-items">
-              <span v-for="item in row.items" :key="item.id">{{ item.categoryName }} ×{{ item.quantity }}</span>
-              <span v-if="containsHighRisk(row)" class="risk-badge high">
-                <el-icon><WarningFilled /></el-icon>含高风险
-              </span>
-            </div>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="状态" width="100">
-          <template #default="{ row }"><StatusChip :status="row.status" /></template>
-        </el-table-column>
-
-        <el-table-column label="创建时间" width="148">
-          <template #default="{ row }">
-            <span class="dispatch-time mono">{{ formatDateTime(row.createdAt) }}</span>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="指派回收员" min-width="240">
-          <template #default="{ row }">
+          <div class="dispatch-order">
+            <RouterLink class="mono" :to="{ name: 'order-detail', params: { id: order.id } }">
+              {{ order.orderNo }}
+            </RouterLink>
+            <span>{{ order.zoneName }} · {{ order.residentName }} · {{ order.phone }}</span>
+            <small>创建于 {{ formatDate(order.createdAt) }}</small>
+          </div>
+          <div class="dispatch-items">
+            <span v-for="item in order.items" :key="item.id">{{ item.categoryName }} ×{{ item.quantity }}</span>
+            <span v-if="isHighRiskOrder(order.items)" class="risk-badge high">
+              <el-icon><WarningFilled /></el-icon>含高风险
+            </span>
+          </div>
+          <div class="assign-controls">
             <el-select
-              v-model="selections[row.id]"
+              v-model="selections[order.id]"
               placeholder="选择回收员"
-              size="default"
+              :aria-label="`为 ${order.orderNo} 选择回收员`"
+              :disabled="!!assigningId || loading"
               data-testid="collector-select"
             >
               <el-option
                 v-for="collector in collectors"
                 :key="collector.id"
-                :label="`${collector.displayName}（${collector.username}）`"
+                :label="collectorLabel(collector.id)"
                 :value="collector.id"
               />
             </el-select>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="操作" width="150" fixed="right">
-          <template #default="{ row }">
             <el-button
               type="primary"
-              :loading="assigningId === row.id"
+              :loading="assigningId === order.id"
+              :disabled="!!assigningId || loading || !selections[order.id]"
               data-testid="assign-button"
-              @click="assign(row)"
+              @click="assign(order)"
             >
               <el-icon><Promotion /></el-icon>
               派单
             </el-button>
-          </template>
-        </el-table-column>
-      </el-table>
+          </div>
+        </li>
+      </ul>
     </section>
-
-    <div class="dispatch-note">
-      <div class="note-icon"><el-icon><User /></el-icon></div>
-      <div>
-        <strong>当前回收员列表来自演示后端</strong>
-        <p>
-          核心接口契约没有列出用户列表接口，本原型通过 <b>GET /api/users?role=COLLECTOR</b> 补齐管理员派单所需的下拉数据；若真实后端暂未提供，前端回退到预置账号。
-        </p>
-      </div>
-    </div>
   </div>
 </template>
 
 <style scoped>
-.dispatch-stats {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 13px;
-  margin-bottom: 16px;
-}
-
-.dispatch-stat {
+.dispatch-heading,
+.table-toolbar,
+.dispatch-stats div,
+.slot-heading,
+.assign-controls {
   display: flex;
+  flex-direction: row;
   align-items: center;
-  gap: 11px;
-  padding: 13px 15px;
-  border: 1px solid rgba(220, 232, 229, 0.8);
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.76);
+  justify-content: space-between;
+  gap: 12px;
 }
 
-.dispatch-stat-icon {
+.dispatch-overview {
   display: grid;
-  width: 33px;
-  height: 33px;
-  place-items: center;
-  border-radius: 10px;
-  font-size: 16px;
+  grid-template-columns: 0.65fr 1fr minmax(320px, 2fr);
+  gap: clamp(20px, 4vw, 56px);
+  align-items: center;
+  margin-bottom: 20px;
+  padding: 24px 28px;
 }
 
-.dispatch-stat-icon.blue {
-  background: #eaf3ff;
-  color: #3273c9;
+.dispatch-overview:not(:has(.slot-chart)) {
+  grid-template-columns: 1fr 1.7fr;
 }
 
-.dispatch-stat-icon.green {
-  background: #e8f8f1;
-  color: #1a8761;
-}
-
-.dispatch-stat-icon.amber {
-  background: #fff4e4;
-  color: #c4770d;
-}
-
-.dispatch-stat div {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.dispatch-stat small {
-  color: #859b96;
-  font-size: 10px;
-}
-
-.dispatch-stat strong {
-  color: var(--et-green-950);
-  font-size: 19px;
+.dispatch-count strong {
+  display: block;
+  margin-top: 4px;
+  font-size: 64px;
+  font-weight: 500;
+  letter-spacing: -0.06em;
   line-height: 1;
 }
 
-.dispatch-card {
-  overflow: hidden;
+.dispatch-stats {
+  margin: 0;
 }
 
-.table-toolbar {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 18px;
-  padding: 18px 20px 0;
+.dispatch-stats div {
+  padding: 10px 0;
 }
 
-.table-toolbar .section-title {
-  margin-bottom: 0;
-}
-
-.table-note {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: #9aaDA9;
-  font-size: 10px;
-}
-
-.table-note .el-icon {
-  color: #85b6ad;
-}
-
-.dispatch-card :deep(.el-table__inner-wrapper::before) {
-  display: none;
-}
-
-.dispatch-card :deep(.el-table__cell:first-child .cell),
-.dispatch-card :deep(th.el-table__cell:first-child .cell) {
-  padding-left: 20px;
-}
-
-.dispatch-card :deep(.el-table__cell:last-child .cell),
-.dispatch-card :deep(th.el-table__cell:last-child .cell) {
-  padding-right: 20px;
-}
-
-.dispatch-card :deep(th.el-table__cell) {
+.dispatch-stats div + div {
   border-top: 1px solid var(--et-line-soft);
 }
 
-.dispatch-order {
+.dispatch-stats dt {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: var(--et-muted);
+}
+
+.dispatch-stats dd {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.slot-chart {
+  border-left: 1px solid var(--et-line-soft);
+  padding-left: clamp(20px, 4vw, 56px);
+}
+
+.slot-heading h2 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.slot-chart button {
+  border: 0;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: transparent;
+  font-size: 13px;
+  color: var(--et-muted);
+  cursor: pointer;
+}
+
+.slot-chart button:hover {
+  background: var(--et-surface-muted);
+}
+
+.slot-chart button[aria-pressed="true"] {
+  color: var(--et-brand-800);
+  background: var(--et-brand-50);
+  font-weight: 600;
+}
+
+.slot-filter {
+  display: grid;
+  grid-template-columns: 85px 1fr auto;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+
+.slot-track,
+.slot-track span {
+  display: block;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--et-data-muted);
+}
+
+.slot-track span {
+  background: var(--et-ink);
+  transition: width var(--et-motion-panel) var(--et-motion-ease);
+}
+
+.slot-filter[aria-pressed="true"] .slot-track span {
+  background: var(--et-brand-600);
+}
+
+.table-toolbar {
+  padding: 20px 24px;
+  color: var(--et-muted);
+  font-size: 13px;
+}
+
+.dispatch-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dispatch-list li {
+  display: grid;
+  grid-template-columns: 126px 1.2fr 1fr minmax(290px, 1.15fr);
+  gap: 20px;
+  align-items: center;
+  padding: 18px 24px;
+  border-top: 1px solid var(--et-line-soft);
+}
+
+.dispatch-slot,
+.dispatch-order {
+  display: grid;
   gap: 4px;
+  color: var(--et-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
-.dispatch-order-no {
-  color: #0f6058;
+.dispatch-slot strong {
+  color: var(--et-ink);
+  font-size: 17px;
+}
+
+.dispatch-order .mono {
+  width: fit-content;
+  color: var(--et-brand-700);
+  font-weight: 650;
+  font-size: 14px;
+}
+
+.dispatch-order .mono:hover {
+  text-decoration: underline;
+}
+
+.dispatch-order small {
   font-size: 12px;
-  font-weight: 700;
-}
-
-.dispatch-order-sub {
-  color: #8fa39f;
-  font-size: 10px;
 }
 
 .dispatch-items {
   display: flex;
-  flex-wrap: wrap;
-  gap: 5px 9px;
-  color: #54726b;
-  font-size: 10px;
-}
-
-.dispatch-items > span:not(.risk-badge) {
-  display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: 13px;
 }
 
-.dispatch-items .risk-badge {
-  gap: 3px;
-  padding: 1px 6px;
-  font-size: 8px;
+.assign-controls :deep(.el-select__wrapper) {
+  min-height: 40px;
 }
 
-.dispatch-time {
-  color: #7b938e;
-  font-size: 10px;
+@media (max-width: 980px) {
+  .dispatch-list li {
+    grid-template-columns: 1fr 1.25fr;
+    gap: 12px;
+  }
 }
 
-.dispatch-note {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  margin-top: 16px;
-  padding: 14px 16px;
-  border: 1px solid #e4edeb;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.65);
-}
+@media (max-width: 760px) {
+  .dispatch-overview {
+    padding: 16px;
+    grid-template-columns: 1fr 1.7fr;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
 
-.note-icon {
-  display: grid;
-  flex: 0 0 auto;
-  width: 30px;
-  height: 30px;
-  place-items: center;
-  border-radius: 9px;
-  background: #eef8f5;
-  color: #4e8279;
-  font-size: 15px;
-}
+  .dispatch-count strong {
+    font-size: 46px;
+  }
 
-.dispatch-note strong {
-  display: block;
-  margin-bottom: 3px;
-  color: #4f6f68;
-  font-size: 11px;
-}
+  .slot-chart {
+    grid-column: 1 / -1;
+    border: 0;
+    padding: 0;
+  }
 
-.dispatch-note p {
-  margin: 0;
-  color: #94a7a3;
-  font-size: 10px;
-  line-height: 1.6;
-}
+  .slot-chart button {
+    min-height: 40px;
+  }
 
-.dispatch-note p b {
-  color: #64847d;
-  font-family: "Cascadia Code", Consolas, monospace;
-  font-size: 9px;
+  .dispatch-list li {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 16px;
+  }
+
+  .dispatch-slot {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .table-toolbar {
+    padding: 16px;
+  }
+
+  .table-toolbar .section-title {
+    font-size: 15px;
+  }
+
+  .assign-controls {
+    min-width: 0;
+    gap: 8px;
+  }
 }
 </style>
