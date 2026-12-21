@@ -1,8 +1,8 @@
 # ETrace 原型（成员 C 交付）
 
-> Vue 3 + TypeScript + Vite + Element Plus + Pinia + Vue Router + Axios 全角色前端，配套一个**与接口契约一致的 Node 演示后端**，用于无 B 后端时完成 C 的前端联调、6 步主路径验证与截图。
+> Vue 3 + TypeScript + Vite + Element Plus + Pinia + Vue Router + Axios 全角色前端，配套一个**与接口契约一致的 Node 演示后端**，用于独立界面开发和复测。
 >
-> 最终后端仍以成员 B 的 Spring Boot 实现为准；前端通过 `/api` 契约对接，替换后端无需改页面。
+> 正式演示采用 Vue 与 Spring Boot，使用 npm run demo:java。先按仓库根目录 README 构建 Java 后端。
 
 ## 目录
 
@@ -88,12 +88,12 @@ Windows 用户可直接双击 `start-demo.bat`。
 - `exception`、`exception/resolve`
 - 稳定错误码：`OUT_OF_ZONE`、`SLOT_FULL`、`FORBIDDEN_CATEGORY`、`ILLEGAL_TRANSITION`、`RISK_GATE_BLOCKED`、`NEED_RESIDENT_CONFIRM`、`FORBIDDEN`、`NOT_FOUND`（表单校验另返回 `VALIDATION_ERROR`）
 
-**契约补充（需 B 确认）**：
+**管理接口与凭证**：
 
-- `GET /api/users?role=COLLECTOR`：管理员派单的下拉数据；前端在 404 时回退到预置账号。
+- GET /api/users?role=COLLECTOR 由管理员查询真实回收员 ID。
 - `PATCH /api/admin/categories/{id}`：修改品类风险等级/启用状态。
-- `PATCH /api/admin/slots/{id}`：修改时段容量。
-- 凭证接口返回 `{ orderId, orderNo, certNo, issuedAt, html }`；如 B 的返回结构不同，只需改 `CertificateView.vue`。
+- PATCH /api/admin/slots/{id} 更新容量，PATCH /api/admin/zones/{id} 控制服务区开放。
+- 凭证接口返回 `{ orderId, orderNo, certNo, issuedAt, html }`，Java 接口使用 Accept: application/json 获取结构化凭证。
 
 ## 模型图
 
@@ -108,6 +108,6 @@ npm run diagrams
 
 ## 已知边界
 
-- 本交付包聚焦 C 的前端与演示后端；仓库 `dev` 分支另有 Java 后端。正式评分/提交前请把前端指向 B 的 Spring Boot 后端，并重新走一遍 6 步、必要时重截 `assets/fig-ui-*.png`。
+- Java 联调与模拟服务分别运行，实测范围见 ../docs/联调记录.md。
 - 凭证只生成 HTML，不内置 PDF 引擎；按 `03` §13 作为演进扩展。
 - 演示后端是内存存储，重启后订单与容量恢复初始；这是为了让 D 反复验收/截图方便，不追求生产持久化。

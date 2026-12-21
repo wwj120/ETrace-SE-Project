@@ -15,7 +15,7 @@ skinparam class {
   HeaderBackgroundColor #EAF6F3
 }
 
-title ETrace 核心领域类图（V1.2，门禁调用链已收口）
+title ETrace 核心领域类图（领域服务与聚合）
 
 class PickupOrder {
   +OrderId id

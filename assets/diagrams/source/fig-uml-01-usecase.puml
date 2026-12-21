@@ -24,7 +24,7 @@ skinparam actor {
   FontColor #17342F
 }
 
-title ETrace 系统用例图（V1.2 需求基线）\n5 类执行者与 UC02–UC11；UC01 登录认证为公共前置
+title ETrace 系统用例图\n5 类执行者与 UC02–UC11；UC01 登录认证为公共前置
 
 left to right direction
 

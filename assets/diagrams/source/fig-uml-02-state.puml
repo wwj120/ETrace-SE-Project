@@ -13,7 +13,7 @@ skinparam state {
   ArrowColor #3F5552
 }
 
-title ETrace 订单状态图（V1.2，含 Exception 出口）
+title ETrace 订单状态图（含异常恢复与终止）
 
 hide empty description
 
@@ -59,7 +59,7 @@ Certified --> [*]
 note right of Exception
   Exception 非终态
   仅 ADMIN 可恢复或终止；
-  终止时释放时段容量
+  挂起不占槽；恢复需重新占槽并核对派单
 end note
 
 note bottom of Assigned

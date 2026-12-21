@@ -33,7 +33,7 @@ skinparam note {
   FontColor #6F4C20
 }
 
-title ETrace 系统部署视图（分层单体 + 关系数据库 + 凭证文件）
+title ETrace 系统部署视图（Vue + Spring Boot + H2）
 
 left to right direction
 
@@ -41,27 +41,16 @@ node "客户端" as ClientNode {
   component "浏览器\nChrome / Edge" as Browser
 }
 
-node "ETrace 单体应用（端口 8080）" as Server {
-  artifact "Vue 3 构建产物\n静态前端 dist/" as Web
-  component "Spring Boot 分层单体\nInterface → Application\n→ Domain ← Infrastructure" as App
+node "本机演示环境" {
+  artifact "Vue 3 静态页面\nVite Preview" as Web
+  component "Spring Boot\n应用服务与领域模型" as App
+  database "H2 内存库（10 张表）\ncertificate.content_html" as DB
 }
-
-database "MySQL 8.0\n10 张业务表" as DB
-
-node "凭证文件存储" as CertStoreNode {
-  artifact "certificate.content_uri\nHTML 凭证文件" as CertStore
-}
-
-Browser --> Web : HTTP\n静态资源
-Browser --> App : REST /api JSON\nAxios + Token
-App --> DB : JDBC
-App --> CertStore : 写入 / 读取 HTML
-
-note right of Server
-  ADR-01：静态前端 + REST API + Domain
-  部署在同一单体进程，不拆微服务；
-  ADR-05：占槽事务 + 悲观锁 / 乐观版本；
-  CustodyEvent 与状态迁移同事务。
+Browser --> Web : HTTP
+Web --> App : /api 代理\nBearer Token
+App --> DB : JPA / Flyway
+note bottom of App
+  时段行锁保护建单与恢复。
+  状态与事件在同一事务内提交。
 end note
-
 @enduml

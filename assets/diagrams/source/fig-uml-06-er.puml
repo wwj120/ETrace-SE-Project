@@ -13,7 +13,7 @@ skinparam entity {
   HeaderBackgroundColor #EAF6F3
 }
 
-title ETrace 逻辑 ER 图（10 个实体，依据 03 §7.1 / B 设计）
+title ETrace 逻辑 ER 图（10 个实体，与 V1 迁移脚本对照）
 
 hide circle
 hide methods
@@ -21,27 +21,28 @@ hide methods
 entity "系统用户 SYS_USER" as SYS_USER {
   * id : BIGINT <<PK>>
   --
-  username : VARCHAR(64) <<UK>>
+  username : VARCHAR(50) <<UK>>
   password_hash : VARCHAR(255)
   role : VARCHAR(20)
-  display_name : VARCHAR(64)
+  display_name : VARCHAR(100)
   phone : VARCHAR(20)
+  created_at : TIMESTAMP
 }
 
 entity "服务区 SERVICE_ZONE" as SERVICE_ZONE {
   * id : BIGINT <<PK>>
   --
-  code : VARCHAR(32) <<UK>>
-  name : VARCHAR(64)
+  code : VARCHAR(50) <<UK>>
+  name : VARCHAR(100)
   enabled : BOOLEAN
 }
 
 entity "品类 CATEGORY" as CATEGORY {
   * id : BIGINT <<PK>>
   --
-  code : VARCHAR(32) <<UK>>
-  name : VARCHAR(64)
-  risk_level : ENUM
+  code : VARCHAR(50) <<UK>>
+  name : VARCHAR(100)
+  risk_level : VARCHAR(20)
   enabled : BOOLEAN
 }
 
@@ -50,9 +51,9 @@ entity "时段容量 TIME_SLOT_CAPACITY" as SLOT_CAPACITY {
   --
   zone_id : BIGINT <<FK>>
   slot_date : DATE
-  slot_code : VARCHAR(32)
-  start_time : TIME
-  end_time : TIME
+  slot_code : VARCHAR(20)
+  start_time : VARCHAR(10)
+  end_time : VARCHAR(10)
   capacity : INT
   version : INT
 }
@@ -60,18 +61,19 @@ entity "时段容量 TIME_SLOT_CAPACITY" as SLOT_CAPACITY {
 entity "回收订单 PICKUP_ORDER" as PICKUP_ORDER {
   * id : BIGINT <<PK>>
   --
-  order_no : VARCHAR(32) <<UK>>
+  order_no : VARCHAR(40) <<UK>>
   resident_id : BIGINT <<FK>>
   zone_id : BIGINT <<FK>>
   slot_date : DATE
-  slot_code : VARCHAR(32)
-  address_text : VARCHAR(200)
+  slot_code : VARCHAR(20)
+  address_text : VARCHAR(255)
   phone : VARCHAR(20)
-  status : VARCHAR(32)
-  batch_no : VARCHAR(40)
-  reject_reason_code : VARCHAR(32)
-  resident_confirmed_at : DATETIME
-  created_at : DATETIME
+  status : VARCHAR(30)
+  batch_no : VARCHAR(50)
+  reject_reason_code : VARCHAR(50)
+  resident_confirmed_at : TIMESTAMP
+  created_at : TIMESTAMP
+  updated_at : TIMESTAMP
 }
 
 entity "订单明细 ORDER_ITEM" as ORDER_ITEM {
@@ -88,17 +90,17 @@ entity "派单 ASSIGNMENT" as ASSIGNMENT {
   order_id : BIGINT <<FK>>
   collector_id : BIGINT <<FK>>
   active : BOOLEAN
-  assigned_at : DATETIME
+  assigned_at : TIMESTAMP
 }
 
 entity "风险确认 RISK_ACKNOWLEDGEMENT" as RISK_ACK {
   * id : BIGINT <<PK>>
   --
-  order_id : BIGINT <<FK>>
-  method : ENUM
-  text_version : VARCHAR(16)
+  order_id : BIGINT <<FK>> <<UK>>
+  method : VARCHAR(30)
+  text_version : VARCHAR(20)
   acknowledged_by : BIGINT <<FK>>
-  acknowledged_at : DATETIME
+  acknowledged_at : TIMESTAMP
 }
 
 entity "监管链事件 CUSTODY_EVENT" as CUSTODY_EVENT {
@@ -106,21 +108,21 @@ entity "监管链事件 CUSTODY_EVENT" as CUSTODY_EVENT {
   --
   order_id : BIGINT <<FK>>
   event_type : VARCHAR(40)
-  from_status : VARCHAR(32)
-  to_status : VARCHAR(32)
+  from_status : VARCHAR(30)
+  to_status : VARCHAR(30)
   actor_id : BIGINT <<FK>>
   evidence_ref : VARCHAR(255)
-  note : VARCHAR(255)
-  created_at : DATETIME
+  note : VARCHAR(500)
+  created_at : TIMESTAMP
 }
 
 entity "回收凭证 CERTIFICATE" as CERTIFICATE {
   * id : BIGINT <<PK>>
   --
   order_id : BIGINT <<FK>> <<UK>>
-  cert_no : VARCHAR(64) <<UK>>
-  content_html : TEXT
-  issued_at : DATETIME
+  cert_no : VARCHAR(50) <<UK>>
+  content_html : CLOB
+  issued_at : TIMESTAMP
 }
 
 SYS_USER ||--o{ PICKUP_ORDER : "居民下单 1:N"
@@ -131,7 +133,7 @@ SERVICE_ZONE ||--o{ SLOT_CAPACITY : "定义 1:N"
 SERVICE_ZONE ||--o{ PICKUP_ORDER : "订单归属 1:N"
 PICKUP_ORDER ||--|{ ORDER_ITEM : "包含 1:N"
 CATEGORY ||--o{ ORDER_ITEM : "分类 1:N"
-PICKUP_ORDER ||--o| ASSIGNMENT : "指派 0..1"
+PICKUP_ORDER ||--o{ ASSIGNMENT : "派单历史 1:N"
 PICKUP_ORDER ||--o| RISK_ACK : "确认 0..1"
 PICKUP_ORDER ||--|{ CUSTODY_EVENT : "记录 1:N"
 PICKUP_ORDER ||--o| CERTIFICATE : "出具 0..1"
