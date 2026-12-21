@@ -50,6 +50,7 @@ public class OrderController {
     }
 
     @PostMapping
+    @ResponseStatus(org.springframework.http.HttpStatus.CREATED)
     public Map<String, Object> create(@RequestBody OrderApp.CreateOrderCmd cmd,
                                       @RequestHeader(value = "satoken", required = false) String satoken) {
         SysUser user = currentUser();
