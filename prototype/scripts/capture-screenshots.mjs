@@ -22,12 +22,14 @@ const context = await browser.newContext({
   deviceScaleFactor: 1,
 })
 const page = await context.newPage()
+page.setDefaultTimeout(12000)
 const browserErrors = []
 const apiFailures = []
 page.on('response', (response) => {
   const { pathname } = new URL(response.url())
-  if (!pathname.startsWith('/api/') || response.status() < 400) return
+  if (response.status() < 400) return
   if (response.status() === 409 && pathname.endsWith('/collect')) return
+  console.error(response.status(), pathname)
   apiFailures.push(`${response.status()} ${response.request().method()} ${pathname}`)
 })
 page.on('console', (message) => {
@@ -66,7 +68,13 @@ async function loginResident() {
 }
 
 try {
-  await resetDemo()
+  if (!process.argv.includes('--java')) await resetDemo()
+  let createdId
+  page.on('response', async (res) => {
+    if (res.request().method() === 'POST' && res.url().endsWith('/api/orders') && res.status() === 201) {
+      createdId = (await res.json()).id
+    }
+  })
   await loginResident()
 
   // 01 — 居民新建预约页
@@ -118,6 +126,8 @@ try {
   assert.equal(blocked.status(), 409)
   assert.equal((await blocked.json()).code, 'RISK_GATE_BLOCKED')
   await page.getByText('[RISK_GATE_BLOCKED]', { exact: true }).waitFor()
+  await settleScreenshot(450)
+  await shot('fig-ui-02-risk-gate-blocked.png')
   await page.getByRole('button', { name: '关闭错误提示' }).click()
   console.log('verified HTTP 409 RISK_GATE_BLOCKED')
   await switchRole('林晓雨')
@@ -189,7 +199,7 @@ try {
   await shot('fig-ui-05-certificate.png')
 
   // 04 — 完整监管链时间线（Certified 后共 8 条事件）
-  await page.goto(`${BASE_URL}/orders/${encodeURIComponent(orderNo)}`, { waitUntil: 'networkidle' })
+  await page.goto(`${BASE_URL}/orders/${encodeURIComponent(createdId ?? orderNo)}`, { waitUntil: 'networkidle' })
   await page.waitForFunction(() => document.querySelectorAll('.custody-timeline .el-timeline-item').length === 8)
   assert.equal(await page.locator('.custody-timeline .event-data').count(), 0)
   await page.getByText('显示事件代码', { exact: true }).click()
@@ -197,6 +207,34 @@ try {
   await settleScreenshot(700)
   await shot('fig-ui-04-custody-timeline.png', true)
 
+  if (process.argv.includes('--measure')) {
+    const durations = []
+    const url = page.url()
+    for (let i = 0; i < 30; i++) {
+      const start = performance.now()
+      await page.goto(url, { waitUntil: 'domcontentloaded' })
+      await page.locator('.custody-timeline .el-timeline-item').nth(7).waitFor()
+      durations.push(Math.round(performance.now() - start))
+    }
+    const p95 = durations.slice().sort((a, b) => a - b)[Math.ceil(0.95 * durations.length) - 1]
+    console.log(JSON.stringify({ samplesMs: durations, p95 }))
+    await page.goto(BASE_URL + '/resident/create', { waitUntil: 'networkidle' })
+    await page.evaluate(() => {
+      window.bookingClicks = 0
+      document.addEventListener('click', () => { window.bookingClicks++ }, true)
+    })
+    await page.getByTestId('zone-select').locator('button').first().click()
+    await page.getByTestId('slot-select').locator('button:enabled').first().click()
+    await page.getByPlaceholder('街道、门牌号、单元房号').fill('泉城路 8 号')
+    await page.getByPlaceholder('演示用 11 位手机号').fill('13812345678')
+    await page.getByText('选择回收品类', { exact: true }).first().click()
+    await page.getByRole('option', { name: /小家电/ }).click()
+    await page.getByTestId('submit-order').click()
+    await page.waitForURL('**/resident/orders**')
+    const clicks = await page.evaluate(() => window.bookingClicks)
+    console.log('Single-item booking clicks (keyboard input, default date)', clicks)
+    assert.equal(clicks, 5)
+  }
   assert.deepEqual(browserErrors, [])
   assert.deepEqual(apiFailures, [])
   console.log('Verified certificate issue/preview and all 8 custody events')

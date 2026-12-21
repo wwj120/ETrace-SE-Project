@@ -133,8 +133,17 @@ export function login(username, password) {
   }
 }
 
-export function getMeta() {
-  return metaView()
+export function updateZone(actor, id, payload = {}) {
+  requireRole(actor, 'ADMIN')
+  const zone = db.zones.find((item) => item.id === id)
+  if (!zone) throw notFound('服务区不存在')
+  if (typeof payload.enabled !== 'boolean') throw validationError('服务区状态无效')
+  zone.enabled = payload.enabled
+  return { ...zone }
+}
+
+export function getMeta(actor) {
+  return metaView(actor?.role === 'ADMIN')
 }
 
 export function listOrders(actor, query = {}) {
@@ -550,6 +559,8 @@ export function resolveException(actor, orderId, payload = {}) {
       ? `异常恢复并重新派单给 ${collector.displayName}`
       : payload.note || '异常恢复履约',
   })
+  order.residentConfirmedAt = null
+  order.batchNo = null
   if (collector) {
     order.assignment = {
       collectorId: collector.id,

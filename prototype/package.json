@@ -14,6 +14,8 @@
     "build": "npm --workspace frontend run build",
     "start": "npm --workspace mock-server run start",
     "demo": "npm run build && npm run start",
+    "demo:java": "npm run build && node scripts/java-demo.mjs",
+    "check:java": "node scripts/java-demo.mjs --check && node scripts/java-demo.mjs --mobile",
     "capture": "node scripts/capture-screenshots.mjs",
     "diagrams": "node scripts/build-diagrams.mjs",
     "verify": "npm --workspace mock-server test && npm --workspace frontend run build"

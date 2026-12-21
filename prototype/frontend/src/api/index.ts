@@ -160,20 +160,15 @@ export const orderApi = {
 
 export const userApi = {
   async collectors(): Promise<CollectorOption[]> {
-    try {
-      const { data } = await http.get<CollectorOption[]>('/users', {
-        params: { role: 'COLLECTOR' },
-        etraceSilent: true,
-      })
-      return data
-    } catch {
-      // 核心契约没有用户列表接口；真实后端若暂未补齐，先回退到预置演示账号。
-      return [{ id: 'collector1', username: 'collector1', displayName: '陈致远' }]
-    }
+    const { data } = await http.get<CollectorOption[]>('/users', { params: { role: 'COLLECTOR' } })
+    return data
   },
 }
 
 export const adminApi = {
+  async updateZone(id: string, enabled: boolean): Promise<void> {
+    await http.patch('/admin/zones/' + encodeURIComponent(id), { enabled })
+  },
   async updateCategory(
     categoryId: string,
     payload: { riskLevel: RiskLevel; enabled: boolean },

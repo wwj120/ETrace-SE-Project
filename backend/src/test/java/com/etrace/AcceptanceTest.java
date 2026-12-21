@@ -2,7 +2,7 @@ package com.etrace;
 
 import com.etrace.application.*;
 import com.etrace.domain.*;
-import com.etrace.domain.enums.OrderStatus;
+import com.etrace.domain.model.*;
 import com.etrace.domain.exception.DomainException;
 import com.etrace.infrastructure.entity.PickupOrder;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -31,10 +31,10 @@ class AcceptanceTest {
     @Autowired ObjectMapper json;
     @Autowired OrderApp orders;
     @Autowired DispatchApp dispatch;
-    @Autowired JpaCollectApp collection;
+    @Autowired CollectApp collection;
     @Autowired StationApp station;
     @Autowired CertificateApp certificates;
-    @Autowired OrderFSM fsm;
+    @Autowired Workflow workflow;
     @Autowired RequestMappingHandlerMapping routes;
     @SpyBean CustodyLedger ledger;
     static final AtomicInteger sequence = new AtomicInteger();
@@ -69,7 +69,7 @@ class AcceptanceTest {
         assigned();
         orders.acknowledgeRisk(id,1L,"SELF_WIPE_DECLARED","v1.0");
         orders.confirmHandover(id,1L);
-        collection.collect(id,3L);
+        collection.collect(id.toString(),"3","揽收");
     }
 
     void receive() {
@@ -81,7 +81,7 @@ class AcceptanceTest {
 
     String issue() {
         receive();
-        return certificates.issue(id,1L,"RESIDENT").getContentHtml();
+        return certificates.issue(id,1L).getContentHtml();
     }
 
     List<String> events() {
@@ -142,17 +142,20 @@ class AcceptanceTest {
         state("Cancelled");
         assertEquals("Scheduled",create().getStatus());
     }
-    @Test void TC_F_004() {
+    @Test void TC_F_004() throws Exception {
         assigned();
         state("Assigned");
         assertEquals(List.of("ORDER_SCHEDULED","ORDER_ASSIGNED"),events());
+        mvc.perform(get("/api/orders").header("satoken",token("collector1")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].id",org.hamcrest.Matchers.hasItem(id.toString())));
     }
     @Test void TC_F_010() throws Exception {
         item.categoryId = 3L;
         assigned();
         denied("/"+id+"/collect",Map.of(),"collector1",409,"NEED_RESIDENT_CONFIRM");
         orders.confirmHandover(id,1L);
-        collection.collect(id,3L);
+        collection.collect(id.toString(),"3","揽收");
         state("Collected");
     }
     @Test void TC_F_020() throws Exception {
@@ -171,6 +174,10 @@ class AcceptanceTest {
     }
     @Test void TC_F_022() {
         collected();
+        var ack = db.queryForMap("select * from risk_acknowledgement where order_id=?", id);
+        assertEquals(1L, ack.get("acknowledged_by"));
+        assertEquals("SELF_WIPE_DECLARED", ack.get("method"));
+        assertNotNull(ack.get("acknowledged_at"));
         assertEquals("v1.0",db.queryForObject("select text_version from risk_acknowledgement where order_id=?",String.class,id));
     }
     @Test void TC_F_023() throws Exception {
@@ -218,7 +225,7 @@ class AcceptanceTest {
     @Test void TC_F_041() { assertTrue(issue().contains("SELF_WIPE_DECLARED")); }
     @Test void TC_F_050() {
         assigned();
-        collection.reject(id,3L,"OTHER","测试");
+        collection.reject(id.toString(),"3","OTHER","测试");
         state("Rejected");
         assertEquals("OTHER",db.queryForObject("select reject_reason_code from pickup_order where id=?",String.class,id));
     }
@@ -230,7 +237,7 @@ class AcceptanceTest {
     }
     @Test void TC_F_080() {
         var order = create();
-        assertEquals("ILLEGAL_TRANSITION",assertThrows(DomainException.class,()->fsm.transition(order,OrderStatus.Collected,3L,"COLLECTOR")).getCode().name());
+        assertEquals("ILLEGAL_TRANSITION",assertThrows(DomainException.class,()->workflow.transition(order,OrderStatus.Collected,new Actor("3",Role.COLLECTOR),TransitionContext.empty())).getCode().name());
         assertEquals("Scheduled",order.getStatus());
         assertEquals(List.of("ORDER_SCHEDULED"),events());
     }
@@ -240,11 +247,11 @@ class AcceptanceTest {
         String path = "/"+id+"/exception/resolve";
         denied(path,Map.of("action","RESUME"),"resident1",403,"FORBIDDEN");
         state("Exception");
-        orders.resolveException(id,6L,"RESUME","恢复");
+        orders.resolveException(id,6L,"RESUME","恢复",null);
         state("Assigned");
         assertTrue(events().contains("EXCEPTION_RESOLVED"));
         orders.suspend(id,6L,"挂起");
-        orders.resolveException(id,6L,"CANCEL","终止");
+        orders.resolveException(id,6L,"CANCEL","终止",null);
         state("Cancelled");
         assertTrue(events().contains("CANCELLED"));
         create();
@@ -256,11 +263,11 @@ class AcceptanceTest {
         var before = events();
         var fault = new IllegalStateException("ledger failure");
         doThrow(fault).when(ledger).append(eq(id),eq("COLLECTED"),any(),any(),any(),any(),any());
-        assertSame(fault,assertThrows(IllegalStateException.class,()->collection.collect(id,3L)));
+        assertSame(fault,assertThrows(IllegalStateException.class,()->collection.collect(id.toString(),"3","揽收")));
         state("Assigned");
         assertEquals(before,events());
         doCallRealMethod().when(ledger).append(eq(id),eq("COLLECTED"),any(),any(),any(),any(),any());
-        collection.collect(id,3L);
+        collection.collect(id.toString(),"3","揽收");
         state("Collected");
     }
     @Test void TC_N_004() throws Exception {
@@ -268,9 +275,113 @@ class AcceptanceTest {
         denied("/"+id+"/assign",Map.of("collectorId",3),"resident1",403,"FORBIDDEN");
         state("Scheduled");
     }
-    @Test void TC_N_005() {
+    @Test void TC_N_005() throws Exception {
         String html = issue();
         assertTrue(html.contains("138****5678"));
         assertFalse(html.contains(cmd.phone));
+        for (String path : List.of("/api/orders", "/api/orders/" + id)) {
+            var text = mvc.perform(get(path).header("satoken", token("resident1")))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+            assertTrue(text.contains("138****5678"));
+            assertFalse(text.contains(cmd.phone));
+        }
+    }
+
+    @Test void TC_F_081a() {
+        assigned();
+        Long original = id;
+        orders.confirmHandover(id, 1L);
+        orders.suspend(original, 6L, "临时挂起");
+        Long replacement = create().getId();
+        id = original;
+        var before = events();
+        var failure = assertThrows(DomainException.class,
+                () -> orders.resolveException(original, 6L, "RESUME", "恢复", null));
+        assertEquals("SLOT_FULL", failure.getCode().name());
+        state("Exception");
+        assertEquals(before, events());
+        orders.cancelOrder(replacement, 1L);
+        orders.resolveException(original, 6L, "RESUME", "恢复", null);
+        state("Assigned");
+        assertNull(orders.findById(original).getResidentConfirmedAt());
+        assertEquals("SLOT_FULL", assertThrows(DomainException.class, this::create).getCode().name());
+    }
+
+    @Test void TC_F_081b() throws Exception {
+        item.categoryId = 3L;
+        create();
+        orders.suspend(id, 6L, "未派单挂起");
+        String path = "/api/orders/" + id + "/exception/resolve";
+        denied("/" + id + "/exception/resolve", Map.of("action","RESUME"), "admin1",409,"ILLEGAL_TRANSITION");
+        mvc.perform(post(path).header("satoken", token("admin1")).contentType("application/json")
+                .content(json.writeValueAsBytes(Map.of("action", "RESUME", "collectorId", 3))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.assignment.collectorId").value("3"));
+        orders.confirmHandover(id, 1L);
+        collection.collect(id.toString(), "3", "恢复后履约");
+        state("Collected");
+    }
+
+    @Test void TC_N_004a() throws Exception {
+        collected();
+        String path = "/" + id;
+        var before = events();
+        denied(path + "/station/check-in", Map.of(), "resident1", 403, "FORBIDDEN");
+        assertEquals(before, events());
+        state("Collected");
+        station.checkIn(id, 4L, "入库");
+        denied(path + "/station/outbound", Map.of("batchNo","B1"), "collector1", 403, "FORBIDDEN");
+        state("AtStation");
+        station.outbound(id, 4L, "B1", "出站");
+        denied(path + "/recycler/receive", Map.of(), "station1", 403, "FORBIDDEN");
+        state("Outbound");
+        station.confirmRecyclerReceive(id, 5L, "接收");
+        denied(path + "/certificate", Map.of(), "recycler1", 403, "FORBIDDEN");
+        mvc.perform(get("/api/orders" + path).header("satoken", token("resident2")))
+                .andExpect(status().isForbidden());
+        state("ReceivedByRecycler");
+    }
+
+    @Test void TC_F_060a() throws Exception {
+        String admin = token("admin1");
+        Long slotId = db.queryForObject("select id from time_slot_capacity where slot_code=?", Long.class, cmd.slotCode);
+        String url = "/api/admin/slots/" + slotId;
+        mvc.perform(patch(url).header("satoken",token("resident1")).contentType("application/json")
+                .content("{\"capacity\":2}")).andExpect(status().isForbidden());
+        mvc.perform(patch(url).header("satoken", admin).contentType("application/json")
+                .content("{\"capacity\":2}")).andExpect(status().isOk()).andExpect(jsonPath("$.remaining").value(2));
+        try {
+            mvc.perform(patch("/api/admin/zones/1").header("satoken", admin).contentType("application/json")
+                    .content("{\"enabled\":false}")).andExpect(status().isOk());
+            denied("", cmd, "resident1", 400, "OUT_OF_ZONE");
+            mvc.perform(patch("/api/admin/zones/1").header("satoken", admin).contentType("application/json")
+                    .content("{\"enabled\":true}")).andExpect(status().isOk());
+            mvc.perform(patch("/api/admin/categories/3").header("satoken", admin).contentType("application/json")
+                    .content("{\"riskLevel\":\"HIGH\",\"enabled\":true}")).andExpect(status().isOk());
+            item.categoryId = 3L;
+            assigned();
+            orders.confirmHandover(id, 1L);
+            denied("/" + id + "/collect", Map.of(), "collector1",409,"RISK_GATE_BLOCKED");
+            mvc.perform(patch(url).header("satoken",admin).contentType("application/json")
+                    .content("{\"capacity\":0}")).andExpect(status().isConflict());
+        } finally {
+            db.update("update service_zone set enabled=true where id=1");
+            db.update("update category set risk_level='LOW' where id=3");
+        }
+    }
+
+    @Test void TC_N_008() throws Exception {
+        mvc.perform(get("/api/meta/init")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/meta/init").header("Authorization","Bearer " + token("resident1")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.slots[0].occupied").isNumber())
+                .andExpect(jsonPath("$.slots[0].remaining").isNumber());
+        create();
+        String path = "/" + id;
+        denied(path + "/assign", Map.of("collectorId", 2), "admin1",403,"FORBIDDEN");
+        denied(path + "/confirm-handover", Map.of(), "resident1",409,"ILLEGAL_TRANSITION");
+        denied(path + "/risk-ack", Map.of("method","UNKNOWN","textVersion","v1.0"), "resident1",409,"ILLEGAL_TRANSITION");
+        denied(path + "/risk-ack", Map.of("method","SELF_WIPE_DECLARED","textVersion","other"), "resident1",409,"ILLEGAL_TRANSITION");
+        state("Scheduled");
+        assertEquals(List.of("ORDER_SCHEDULED"), events());
+        assertNull(orders.findById(id).getResidentConfirmedAt());
     }
 }

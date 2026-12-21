@@ -12,6 +12,20 @@ const riskLevels: RiskLevel[] = ['LOW', 'HIGH', 'FORBIDDEN']
 const metaStore = useMetaStore()
 
 const savingCategoryId = ref('')
+const savingZoneId = ref('')
+async function toggleZone(id: string, enabled: boolean) {
+  savingZoneId.value = id
+  try {
+    await adminApi.updateZone(id, enabled)
+    ElMessage.success(enabled ? '服务区已启用' : '已暂停该区新预约')
+  } catch {
+    // HTTP 统一错误提示
+  } finally {
+    await loadMeta()
+    savingZoneId.value = ''
+  }
+}
+
 const savingSlotId = ref('')
 const zoneFilter = ref('all')
 const dateFilter = ref('')
@@ -114,6 +128,16 @@ onMounted(() => {
     </dl>
 
     <div class="config-stack">
+      <section class="surface surface-pad config-card">
+        <h2 class="section-title">服务区开放状态</h2>
+        <p class="section-note">暂停后不再接受该区域的新预约，已有订单保留。</p>
+        <div v-for="zone in zones" :key="zone.id" class="section-head">
+          <span>{{ zone.name }}</span>
+          <el-switch :aria-label="zone.name" :model-value="zone.enabled"
+            :loading="savingZoneId === zone.id" :disabled="!!savingZoneId"
+            @change="toggleZone(zone.id, !zone.enabled)" />
+        </div>
+      </section>
       <section class="surface surface-pad config-card">
         <div class="section-head config-head">
           <div>

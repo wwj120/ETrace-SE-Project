@@ -29,6 +29,8 @@ spring:
 
 sa-token:
   token-name: satoken
+  is-read-cookie: false
+  is-read-body: false
   timeout: 86400
   is-concurrent: true
   is-share: false

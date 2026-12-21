@@ -200,11 +200,11 @@ export function slotOccupied(slot) {
   ).length
 }
 
-export function metaView() {
+export function metaView(admin = false) {
   return {
     zones: db.zones
-      .filter((zone) => zone.enabled)
-      .map((zone) => ({ id: zone.id, code: zone.code, name: zone.name, description: zone.description })),
+      .filter((zone) => admin || zone.enabled)
+      .map((zone) => ({ id: zone.id, code: zone.code, name: zone.name, enabled: zone.enabled, description: zone.description })),
     categories: db.categories.map((category) => ({ ...category })),
     slots: db.slots.map((slot) => ({
       ...slot,

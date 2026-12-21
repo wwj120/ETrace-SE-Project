@@ -80,7 +80,7 @@ app.use('/api', authenticate)
 app.get(
   '/api/meta/init',
   route((req, res) => {
-    res.json(services.getMeta())
+    res.json(services.getMeta(req.user))
   }),
 )
 
@@ -207,6 +207,10 @@ app.post(
     res.json(services.resolveException(req.user, req.params.id, req.body))
   }),
 )
+
+app.patch('/api/admin/zones/:id', route((req, res) => {
+  res.json(services.updateZone(req.user, req.params.id, req.body))
+}))
 
 app.patch(
   '/api/admin/categories/:id',

@@ -8,6 +8,9 @@ import java.util.List;
 
 public interface PickupOrderRepository extends JpaRepository<PickupOrder, Long> {
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    java.util.Optional<PickupOrder> findForUpdateById(Long id);
+
     long countByZoneIdAndSlotDateAndSlotCodeAndStatusIn(
             Long zoneId, LocalDate slotDate, String slotCode, List<String> statuses);
 

@@ -14,6 +14,9 @@ import java.util.Optional;
 public interface TimeSlotCapacityRepository extends JpaRepository<TimeSlotCapacity, Long> {
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<TimeSlotCapacity> findForUpdateById(Long id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from TimeSlotCapacity t where t.zoneId = :zoneId and t.slotDate = :slotDate and t.slotCode = :slotCode")
     Optional<TimeSlotCapacity> lockSlot(@Param("zoneId") Long zoneId,
                                         @Param("slotDate") LocalDate slotDate,

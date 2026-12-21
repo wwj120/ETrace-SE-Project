@@ -26,6 +26,7 @@ export interface AuthUser {
 }
 
 export interface Zone {
+  enabled: boolean
   id: string
   code: string
   name: string

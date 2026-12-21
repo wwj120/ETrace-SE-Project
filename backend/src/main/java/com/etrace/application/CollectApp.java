@@ -72,11 +72,12 @@ public class CollectApp {
         if (order.getStatus() != OrderStatus.Scheduled && order.getStatus() != OrderStatus.Assigned) {
             throw new DomainException(ErrorCode.ILLEGAL_TRANSITION, "仅待派单(Scheduled)或已派单(Assigned)订单可执行风险确认", orderId);
         }
-        Objects.requireNonNull(method, "method must not be null");
-        if (textVersion == null || textVersion.isBlank()) {
-            throw new DomainException(ErrorCode.ILLEGAL_TRANSITION, "风险确认文本版本号不能为空", orderId);
+        if (method == null || !"v1.0".equals(textVersion)) {
+            throw new DomainException(ErrorCode.ILLEGAL_TRANSITION, "请使用有效确认方式和告知版本 v1.0", orderId);
         }
 
+        var previous = riskAckRepo.findByOrderId(orderId);
+        if (previous.isPresent()) return previous.get();
         Instant now = Instant.now();
         RiskAcknowledgement ack = riskAckRepo.save(
                 new RiskAcknowledgement(orderId, residentId, method, textVersion, now)
@@ -190,7 +191,11 @@ public class CollectApp {
         Order order = loadOrder(orderId);
         Actor admin = new Actor(adminId, Role.ADMIN);
 
+        if (order.getStatus() != OrderStatus.Exception) {
+            throw new DomainException(ErrorCode.ILLEGAL_TRANSITION, "仅可处理异常订单", orderId);
+        }
         if (action == ResolveAction.RESUME) {
+            slotCapacityPort.reserveSlot(order.getZoneId(), order.getSlotDate(), order.getSlotCode());
             CustodyEventDraft draft = orderFSM.transition(
                     order,
                     OrderStatus.Assigned,

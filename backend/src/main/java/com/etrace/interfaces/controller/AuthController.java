@@ -23,7 +23,9 @@ public class AuthController {
         SysUser user = authApp.login(body.get("username"), body.get("password"));
         Map<String, Object> res = new LinkedHashMap<>();
         res.put("token", StpUtil.getTokenValue());
-        res.put("userId", user.getId());
+        res.put("userId", user.getId().toString());
+        res.put("username", user.getUsername());
+        res.put("maskedPhone", com.etrace.application.CertificateApp.maskPhone(user.getPhone()));
         res.put("role", user.getRole());
         res.put("displayName", user.getDisplayName());
         return res;

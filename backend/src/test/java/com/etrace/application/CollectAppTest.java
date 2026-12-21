@@ -84,8 +84,12 @@ class CollectAppTest {
                 return ledgerEvents.stream().filter(e -> e.orderId().equals(orderId)).toList();
             }
         };
-        SlotCapacityPort slotPort = (zoneId, slotDate, slotCode) ->
+        SlotCapacityPort slotPort = new SlotCapacityPort() {
+            public void reserveSlot(String zoneId, java.time.LocalDate slotDate, String slotCode) {}
+            public void releaseSlot(String zoneId, java.time.LocalDate slotDate, String slotCode) {
                 releasedSlots.add(zoneId + "|" + slotDate + "|" + slotCode);
+            }
+        };
 
         OrderFSM fsm = new OrderFSM(new RiskGate(ackRepo));
         collectApp = new CollectApp(orderRepo, ackRepo, ledger, slotPort, fsm);

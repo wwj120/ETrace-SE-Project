@@ -119,6 +119,7 @@ public class OrderFSM {
             if (!hasText(targetCollector)) {
                 throw new DomainException(ErrorCode.ILLEGAL_TRANSITION, "派单或恢复履约必须指定回收员", order.getId());
             }
+            if (fromStatus == OrderStatus.Exception) order.resetHandover();
             order.assignCollector(targetCollector);
         } else if (toStatus == OrderStatus.Rejected) {
             if (!hasText(safeCtx.reasonCode())) {

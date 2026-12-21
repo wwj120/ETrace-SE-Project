@@ -62,6 +62,11 @@ public class Order {
         this.residentConfirmedAt = Objects.requireNonNull(confirmedAt, "confirmedAt must not be null");
     }
 
+    public void resetHandover() {
+        residentConfirmedAt = null;
+        batchNo = null;
+    }
+
     public void setStatus(OrderStatus status) {
         this.status = Objects.requireNonNull(status, "status must not be null");
     }

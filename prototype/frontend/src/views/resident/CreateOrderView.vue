@@ -136,7 +136,7 @@ function fillDemoData() {
     return
   }
   const phone = categories.value.find((item) => item.code === 'PHONE')
-  const appliance = categories.value.find((item) => item.code === 'APPLIANCE')
+  const appliance = categories.value.find((item) => ['APPLIANCE', 'SMALL_APPLIANCE'].includes(item.code))
 
   form.zoneId = zone.id
   form.slotDate = slot.slotDate

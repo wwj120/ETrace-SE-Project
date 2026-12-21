@@ -13,7 +13,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 @Component
-public class SlotPolicy {
+public class SlotPolicy implements com.etrace.domain.port.SlotCapacityPort {
 
     private final TimeSlotCapacityRepository capacityRepo;
     private final PickupOrderRepository orderRepo;
@@ -40,12 +40,26 @@ public class SlotPolicy {
         TimeSlotCapacity slot = capacityRepo.lockSlot(zoneId, slotDate, slotCode)
                 .orElseThrow(() -> new DomainException(ErrorCodes.SLOT_FULL, "时段不存在"));
 
-        long occupied = orderRepo.countByZoneIdAndSlotDateAndSlotCodeAndStatusIn(
-                zoneId, slotDate, slotCode,
-                List.of("Scheduled", "Assigned", "Collected"));
-        if (occupied >= slot.getCapacity()) {
+        if (occupied(slot) >= slot.getCapacity()) {
             throw new DomainException(ErrorCodes.SLOT_FULL, "时段容量已满");
         }
+    }
+
+    public long occupied(TimeSlotCapacity slot) {
+        return orderRepo.countByZoneIdAndSlotDateAndSlotCodeAndStatusIn(
+                slot.getZoneId(), slot.getSlotDate(), slot.getSlotCode(),
+                List.of("Scheduled", "Assigned", "Collected"));
+    }
+
+    @Override
+    public void reserveSlot(String zoneId, LocalDate date, String code) {
+        reserve(Long.valueOf(zoneId), date, code);
+    }
+
+    @Override
+    public void releaseSlot(String zoneId, LocalDate date, String code) {
+        // 占用由状态实时计数，无独立计数器要扣减。
+        orderRepo.flush();
     }
 
     /** 时段半开区间相交判断：a.start < b.end && b.start < a.end */
